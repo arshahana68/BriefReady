@@ -203,11 +203,29 @@ def reconcile_analysis_with_answers(
     base_questions = [q.model_copy(deep=True) for q in (baseline.clarification_questions or [])]
     answer_map = _normalize_answer_records(raw_answers, base_questions)
 
-    # Update questions list while preserving original questions & metadata
+    def _norm_q(val: str) -> str:
+        return re.sub(r"[^a-z0-9]+", " ", (val or "").lower()).strip()
+
+    # Keep answered questions first, then deduplicate pending questions by wording & topic
     updated_questions: List[ClarificationQuestion] = []
-    for q in base_questions:
-        rec = answer_map.get(q.id)
+    seen_q_texts: set[str] = set()
+    seen_q_topics: set[str] = set()
+    for q in sorted(base_questions, key=lambda item: 0 if item.id in answer_map else 1):
+        q_key = _norm_q(q.question)
+        t_key = _norm_q(q.related_to)
+        is_ans = q.id in answer_map
+        if q_key in seen_q_texts and not is_ans:
+            continue
+        if t_key and t_key in seen_q_topics and not is_ans:
+            continue
+        seen_q_texts.add(q_key)
+        if t_key:
+            seen_q_topics.add(t_key)
         updated_questions.append(q.model_copy(deep=True))
+
+    # Preserve original ordering rank where answered items keep original question order
+    order_idx = {q.id: idx for idx, q in enumerate(base_questions)}
+    updated_questions.sort(key=lambda q: order_idx.get(q.id, 999))
 
     # Start from non-clarification baseline confirmed items (preserving exact original evidence)
     confirmed_items: List[RequirementItem] = [

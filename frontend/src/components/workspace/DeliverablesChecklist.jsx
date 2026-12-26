@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import {
+  AlertCircle,
   Check,
   CheckSquare,
   Copy,
@@ -7,6 +8,7 @@ import {
   Plus,
   Save,
   Square,
+  Trash2,
   X,
 } from "lucide-react";
 import { formatDeliverablesAsText } from "../../utils/clipboard";
@@ -19,6 +21,7 @@ export default function DeliverablesChecklist({
   const [editingId, setEditingId] = useState(null);
   const [editingTitle, setEditingTitle] = useState("");
   const [newItemTitle, setNewItemTitle] = useState("");
+  const [itemError, setItemError] = useState("");
   const [copied, setCopied] = useState(false);
 
   if (!deliverables) return null;
@@ -38,22 +41,53 @@ export default function DeliverablesChecklist({
   const startEdit = (item) => {
     setEditingId(item.id);
     setEditingTitle(item.title);
+    setItemError("");
   };
 
   const saveEdit = (id) => {
     const trimmed = editingTitle.trim();
-    if (!trimmed) return;
+    if (!trimmed) {
+      setItemError("Deliverable title cannot be empty.");
+      return;
+    }
+    const isDup = deliverables.some(
+      (d) => d.id !== id && d.title.trim().toLowerCase() === trimmed.toLowerCase()
+    );
+    if (isDup) {
+      setItemError("A deliverable with this title already exists.");
+      return;
+    }
     onUpdateDeliverables(
-      deliverables.map((d) => (d.id === id ? { ...d, title: trimmed } : d))
+      deliverables.map((d) =>
+        d.id === id ? { ...d, title: trimmed, isEdited: true } : d
+      )
     );
     setEditingId(null);
     setEditingTitle("");
+    setItemError("");
+  };
+
+  const deleteItem = (id) => {
+    if (editingId === id) {
+      setEditingId(null);
+      setEditingTitle("");
+    }
+    setItemError("");
+    onUpdateDeliverables(deliverables.filter((d) => d.id !== id));
   };
 
   const handleAddItem = (e) => {
     e.preventDefault();
     const trimmed = newItemTitle.trim();
     if (!trimmed) return;
+    const isDup = deliverables.some(
+      (d) => d.title.trim().toLowerCase() === trimmed.toLowerCase()
+    );
+    if (isDup) {
+      setItemError("This deliverable is already in your checklist.");
+      return;
+    }
+    setItemError("");
     onUpdateDeliverables([
       ...deliverables,
       {
@@ -61,6 +95,7 @@ export default function DeliverablesChecklist({
         title: trimmed,
         completed: false,
         evidence: "Added manually by user during session",
+        isCustom: true,
       },
     ]);
     setNewItemTitle("");
@@ -213,14 +248,26 @@ export default function DeliverablesChecklist({
                         </div>
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => startEdit(item)}
-                        title="Edit deliverable item"
-                        className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 shrink-0"
-                      >
-                        <Edit3 className="h-3.5 w-3.5" />
-                      </button>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => startEdit(item)}
+                          title="Edit deliverable item"
+                          aria-label={`Edit ${item.title}`}
+                          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                        >
+                          <Edit3 className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteItem(item.id)}
+                          title="Delete deliverable item"
+                          aria-label={`Delete ${item.title}`}
+                          className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </div>
                   )}
                 </li>
@@ -231,22 +278,34 @@ export default function DeliverablesChecklist({
       </div>
 
       {/* Add confirmed deliverable item */}
-      <form onSubmit={handleAddItem} className="mt-4 pt-3 border-t border-slate-100 flex gap-2">
-        <input
-          type="text"
-          value={newItemTitle}
-          onChange={(e) => setNewItemTitle(e.target.value)}
-          placeholder="Add agreed deliverable..."
-          className="flex-1 rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 py-2 text-xs sm:text-sm text-[#10172A] placeholder:text-slate-400 focus:border-[#7C3AED] focus:bg-white focus:outline-none"
-        />
-        <button
-          type="submit"
-          disabled={!newItemTitle.trim()}
-          className="inline-flex items-center gap-1 rounded-xl bg-[#10172A] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#172554] disabled:opacity-40 transition-colors"
-        >
-          <Plus className="h-3.5 w-3.5" />
-          Add
-        </button>
+      <form onSubmit={handleAddItem} className="mt-4 pt-3 border-t border-slate-100 space-y-2">
+        {itemError && (
+          <div role="alert" className="flex items-center gap-1.5 text-xs font-medium text-rose-600">
+            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+            <span>{itemError}</span>
+          </div>
+        )}
+        <div className="flex gap-2">
+          <input
+            type="text"
+            value={newItemTitle}
+            onChange={(e) => {
+              setNewItemTitle(e.target.value);
+              if (itemError) setItemError("");
+            }}
+            placeholder="Add agreed deliverable..."
+            aria-label="New deliverable title"
+            className="flex-1 rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 py-2 text-xs sm:text-sm text-[#10172A] placeholder:text-slate-400 focus:border-[#7C3AED] focus:bg-white focus:outline-none"
+          />
+          <button
+            type="submit"
+            disabled={!newItemTitle.trim()}
+            className="inline-flex items-center gap-1 rounded-xl bg-[#10172A] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#172554] disabled:opacity-40 transition-colors"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Add
+          </button>
+        </div>
       </form>
     </section>
   );

@@ -53,6 +53,8 @@ import {
   createDecisionEntry,
   generateAnalysisId,
   loadWorkspaceState,
+  mergeDeliverablesPreservingEdits,
+  mergeQuestionsPreservingEdits,
   normalizeAnalysisEntry,
   saveWorkspaceState,
 } from "../utils/storage";
@@ -205,34 +207,11 @@ export default function Workspace({
     mergedQuestions,
     { preserveManualBrief = false } = {}
   ) => {
-    const prevDeliverables = prevEntry?.result?.deliverables || [];
-    const completedById = new Map(
-      prevDeliverables.map((d) => [d.id, Boolean(d.completed)])
+    const mergedDeliverables = mergeDeliverablesPreservingEdits(
+      reconciledData.deliverables || [],
+      prevEntry?.result?.deliverables || [],
+      prevEntry?.deletedDeliverableIds || []
     );
-    const completedByTitle = new Map(
-      prevDeliverables.map((d) => [d.title.trim().toLowerCase(), Boolean(d.completed)])
-    );
-    const customDeliverables = prevDeliverables.filter((d) =>
-      String(d.id || "").startsWith("del-custom-")
-    );
-
-    const mergedDeliverables = (reconciledData.deliverables || []).map((d) => {
-      const byId = completedById.get(d.id);
-      const byTitle = completedByTitle.get(d.title.trim().toLowerCase());
-      return {
-        ...d,
-        completed: byId !== undefined ? byId : Boolean(byTitle),
-      };
-    });
-    for (const customItem of customDeliverables) {
-      if (
-        !mergedDeliverables.some(
-          (d) => d.title.trim().toLowerCase() === customItem.title.trim().toLowerCase()
-        )
-      ) {
-        mergedDeliverables.push(customItem);
-      }
-    }
 
     return {
       ...reconciledData,
@@ -263,28 +242,14 @@ export default function Workspace({
       existing?.baselineResult ||
       projectDetail.analysis;
 
-    const existingQuestionTextMap = new Map(
-      (existing?.result?.clarification_questions || []).map((q) => [q.id, q.question])
+    const mergedQuestions = mergeQuestionsPreservingEdits(
+      serverAnalysis?.clarification_questions || [],
+      existing?.result?.clarification_questions || [],
+      remoteAnswers,
+      existing?.deletedQuestionIds || [],
+      baseAnalysisId,
+      nowIso
     );
-    const mergedQuestions = (serverAnalysis?.clarification_questions || []).map((q) => {
-      const remote = remoteAnswers[q.id];
-      const preservedQText = existingQuestionTextMap.get(q.id) || q.question;
-      if (remote && remote.answer && remote.answer.trim()) {
-        return {
-          ...q,
-          question: preservedQText,
-          answer: remote.answer,
-          answeredAt: remote.answered_at || nowIso,
-          status: "Answered",
-          analysisId: baseAnalysisId,
-        };
-      }
-      return {
-        ...q,
-        question: preservedQText,
-        status: "Pending",
-      };
-    });
 
     const mergedQuestionAnswers = {};
     let nextDecisions = existing?.decisions
@@ -533,6 +498,24 @@ export default function Workspace({
   const handleUpdateDeliverables = (updatedDeliverables) => {
     if (!analysisResult) return;
     const completedCount = updatedDeliverables.filter((d) => d.completed).length;
+    const currentEntry = sessionHistoryRef.current.find(
+      (e) => e.analysisId === activeAnalysisId
+    );
+    const remainingIds = new Set(updatedDeliverables.map((d) => d.id));
+    const baselineDelivIds = (
+      currentEntry?.baselineResult?.deliverables ||
+      analysisResult.deliverables ||
+      []
+    ).map((d) => d.id);
+    const nextDeletedDeliverableIds = Array.from(
+      new Set([
+        ...(currentEntry?.deletedDeliverableIds || []).filter((id) => !remainingIds.has(id)),
+        ...baselineDelivIds.filter(
+          (id) => !String(id).startsWith("del-custom-") && !remainingIds.has(id)
+        ),
+      ])
+    );
+
     const updated = { ...analysisResult, deliverables: updatedDeliverables };
     setAnalysisResult(updated);
     syncHistoryItem(
@@ -542,12 +525,52 @@ export default function Workspace({
         "deliverable_updated",
         "Deliverables checklist updated",
         `${completedCount}/${updatedDeliverables.length} deliverables marked completed.`
-      )
+      ),
+      { deletedDeliverableIds: nextDeletedDeliverableIds }
     );
   };
 
   const handleUpdateQuestions = (updatedQuestions) => {
     if (!analysisResult) return;
+    const currentEntry = sessionHistoryRef.current.find(
+      (e) => e.analysisId === activeAnalysisId
+    );
+    const prevQuestions = analysisResult.clarification_questions || [];
+    const nextIds = new Set(updatedQuestions.map((q) => q.id));
+    const baselineQIds = (
+      currentEntry?.baselineResult?.clarification_questions ||
+      prevQuestions
+    ).map((q) => q.id);
+
+    const nextDeletedQuestionIds = Array.from(
+      new Set([
+        ...(currentEntry?.deletedQuestionIds || []).filter((id) => !nextIds.has(id)),
+        ...baselineQIds.filter(
+          (id) => !String(id).startsWith("q-custom-") && !nextIds.has(id)
+        ),
+      ])
+    );
+
+    // Keep questionAnswers synced with question deletions and wording/topic edits
+    const nextQuestionAnswers = {};
+    const qMap = new Map(updatedQuestions.map((q) => [q.id, q]));
+    for (const [qId, ansObj] of Object.entries(currentEntry?.questionAnswers || {})) {
+      if (!nextIds.has(qId) || !ansObj) continue;
+      const matchingQ = qMap.get(qId);
+      nextQuestionAnswers[qId] = {
+        ...ansObj,
+        question: matchingQ?.question || ansObj.question,
+        relatedTo: matchingQ?.related_to || ansObj.relatedTo,
+      };
+    }
+
+    const changeLabel =
+      updatedQuestions.length > prevQuestions.length
+        ? "Clarification question added"
+        : updatedQuestions.length < prevQuestions.length
+        ? "Clarification question removed"
+        : "Clarification question edited";
+
     const updated = {
       ...analysisResult,
       clarification_questions: updatedQuestions,
@@ -558,11 +581,15 @@ export default function Workspace({
       updated,
       createDecisionEntry(
         "question_updated",
-        "Clarification questions updated",
+        changeLabel,
         `${updatedQuestions.length} clarification questions saved.`
-      )
+      ),
+      {
+        deletedQuestionIds: nextDeletedQuestionIds,
+        questionAnswers: nextQuestionAnswers,
+      }
     );
-    onShowToast("Clarification question updated for this session");
+    onShowToast("Clarification questions saved for this session");
   };
 
   const handleRecordAnswer = (questionObj, answerText) => {

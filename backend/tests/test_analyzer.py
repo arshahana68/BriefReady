@@ -1216,6 +1216,116 @@ def test_four_pillar_detection_accuracy_and_metadata() -> None:
     print("[PASS] Four-pillar detection accuracy & severity/suggested_action contracts verified")
 
 
+def test_question_relevance_deduplication_and_reconcile_preservation() -> None:
+    os.environ["FORCE_FALLBACK"] = "true"
+
+    # 1. Duplicate questions & unanswered duplicates for already-answered topics are prevented,
+    #    while uncovered unclear/missing findings receive relevant generated questions.
+    raw_llm_with_dups = {
+        "confirmed": [
+            {"id": "c1", "name": "Booking portal", "status": "Confirmed", "explanation": "Stated.", "evidence": "booking portal"}
+        ],
+        "unclear": [
+            {
+                "id": "u1",
+                "name": "Vague style ('modern')",
+                "status": "Unclear",
+                "explanation": "Subjective visual term.",
+                "evidence": "modern",
+                "category": "Design",
+                "severity": "Medium",
+                "suggested_action": "Share 2-3 reference websites that reflect the style.",
+            }
+        ],
+        "missing": [
+            {
+                "id": "m1",
+                "name": "Budget Range",
+                "status": "Missing",
+                "explanation": "Not given.",
+                "evidence": None,
+                "category": "Budget",
+                "severity": "High",
+                "suggested_action": "Confirm target budget range?",
+            },
+            {
+                "id": "m2",
+                "name": "Timeline & Milestones",
+                "status": "Missing",
+                "explanation": "No target date.",
+                "evidence": None,
+                "category": "Timeline",
+                "severity": "High",
+            },
+        ],
+        "project_brief": {"project_overview": "Build a modern booking portal."},
+        "deliverables": [{"id": "d1", "title": "Booking portal", "completed": False, "evidence": "booking portal"}],
+        "clarification_questions": [
+            {
+                "id": "q-dup-1",
+                "question": "What is your target budget range?",
+                "priority": "High",
+                "related_to": "Budget Range",
+                "reason": "Scoping.",
+                "answer": "$5,000 fixed budget",
+                "status": "Answered",
+            },
+            {
+                "id": "q-dup-2",
+                "question": "What is your target budget range?!",
+                "priority": "Medium",
+                "related_to": "Budget Range",
+                "reason": "Duplicate text.",
+            },
+            {
+                "id": "q-dup-3",
+                "question": "Can you share your budget ceiling?",
+                "priority": "Medium",
+                "related_to": "Budget Range",
+                "reason": "Already answered topic.",
+            },
+        ],
+    }
+
+    cleaned = _sanitize_and_validate_payload(
+        raw_llm_with_dups,
+        "Build a modern booking portal.",
+        "llm",
+        "gemini-2.5-flash",
+    )
+    budget_qs = [q for q in cleaned.clarification_questions if q.related_to == "Budget Range"]
+    assert len(budget_qs) == 1, f"Expected 1 deduplicated budget question, got {budget_qs}"
+    assert budget_qs[0].id == "q-dup-1"
+    topics = {q.related_to for q in cleaned.clarification_questions}
+    assert "Vague style ('modern')" in topics
+    assert "Timeline & Milestones" in topics
+
+    # 2. Rule-based questions never contain duplicate wording or duplicate related_to topics
+    sample_prompt = "Build a modern, sleek e-commerce website with payment functionality and login. Complete it ASAP."
+    resp_rb = asyncio.run(analyze_project_request(sample_prompt))
+    norm_qs = [q.question.lower().strip() for q in resp_rb.clarification_questions]
+    assert len(norm_qs) == len(set(norm_qs)), "Duplicate question wording detected"
+    norm_topics = [q.related_to.lower().strip() for q in resp_rb.clarification_questions]
+    assert len(norm_topics) == len(set(norm_topics)), "Duplicate related_to topics detected"
+
+    # 3. Reconcile preserves answered questions and suppresses duplicate pending copies
+    first_q = resp_rb.clarification_questions[0]
+    dup_baseline = resp_rb.model_copy(deep=True)
+    dup_baseline.clarification_questions.append(
+        first_q.model_copy(update={"id": "q-extra-dup"})
+    )
+    reconciled = reconcile_analysis_with_answers(
+        dup_baseline,
+        [{"question_id": first_q.id, "answer": "Launch by October 1, 2026"}],
+    )
+    kept_matching = [
+        q for q in reconciled.clarification_questions if q.question == first_q.question
+    ]
+    assert len(kept_matching) == 1 and kept_matching[0].id == first_q.id
+
+    print("[PASS] Question relevance, duplicate prevention, and answered-question filtering verified")
+
+
 def run_all_tests() -> None:
     os.environ["FORCE_FALLBACK"] = "true"
 
@@ -1261,6 +1371,7 @@ def run_all_tests() -> None:
     test_clarification_sync_and_brief_reconciliation()
     test_improved_project_brief_extraction()
     test_four_pillar_detection_accuracy_and_metadata()
+    test_question_relevance_deduplication_and_reconcile_preservation()
 
 
 if __name__ == "__main__":

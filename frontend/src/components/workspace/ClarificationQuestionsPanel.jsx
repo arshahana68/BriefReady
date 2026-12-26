@@ -8,6 +8,7 @@ import {
   Edit3,
   HelpCircle,
   MessageSquarePlus,
+  Plus,
   Save,
   ShieldCheck,
   Trash2,
@@ -48,15 +49,26 @@ export default function ClarificationQuestionsPanel({
   const [filterPriority, setFilterPriority] = useState("All");
   const [filterStatus, setFilterStatus] = useState("All");
 
-  // Editing question text
+  // Editing question text & metadata
   const [editingId, setEditingId] = useState(null);
   const [editingText, setEditingText] = useState("");
+  const [editingPriority, setEditingPriority] = useState("Medium");
+  const [editingRelatedTo, setEditingRelatedTo] = useState("");
+  const [editError, setEditError] = useState("");
 
-  // Recording / editing client answer
+  // Adding a new clarification question
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [newQuestionText, setNewQuestionText] = useState("");
+  const [newQuestionPriority, setNewQuestionPriority] = useState("Medium");
+  const [newQuestionTopic, setNewQuestionTopic] = useState("");
+  const [addError, setAddError] = useState("");
+
+  // Recording / editing client answer or deleting question
   const [answeringId, setAnsweringId] = useState(null);
   const [answerDraft, setAnswerDraft] = useState("");
   const [answerError, setAnswerError] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [confirmDeleteQuestionId, setConfirmDeleteQuestionId] = useState(null);
   const [statusFeedback, setStatusFeedback] = useState("");
 
   const [copiedId, setCopiedId] = useState(null);
@@ -65,10 +77,16 @@ export default function ClarificationQuestionsPanel({
   // Reset active drafts when switching between saved analyses
   useEffect(() => {
     setEditingId(null);
+    setEditError("");
+    setShowAddForm(false);
+    setNewQuestionText("");
+    setNewQuestionTopic("");
+    setAddError("");
     setAnsweringId(null);
     setAnswerDraft("");
     setAnswerError("");
     setConfirmDeleteId(null);
+    setConfirmDeleteQuestionId(null);
     setStatusFeedback("");
   }, [analysisId]);
 
@@ -121,21 +139,95 @@ export default function ClarificationQuestionsPanel({
     }
   };
 
+  const normalizeQText = (val) =>
+    String(val || "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
+
   const startEditQuestion = (q) => {
     setEditingId(q.id);
     setEditingText(q.question);
+    setEditingPriority(q.priority || "Medium");
+    setEditingRelatedTo(q.related_to || "Project Scope");
+    setEditError("");
     setAnsweringId(null);
     setConfirmDeleteId(null);
+    setConfirmDeleteQuestionId(null);
   };
 
   const saveEditQuestion = (id) => {
     const trimmed = editingText.trim();
-    if (!trimmed) return;
+    if (!trimmed) {
+      setEditError("Question text cannot be empty.");
+      return;
+    }
+    const normNew = normalizeQText(trimmed);
+    const isDuplicate = questions.some(
+      (q) => q.id !== id && normalizeQText(q.question) === normNew
+    );
+    if (isDuplicate) {
+      setEditError("Another clarification question already asks this.");
+      return;
+    }
+    const cleanedTopic = editingRelatedTo.trim() || "Project Scope";
     onUpdateQuestions(
-      questions.map((q) => (q.id === id ? { ...q, question: trimmed } : q))
+      questions.map((q) =>
+        q.id === id
+          ? {
+              ...q,
+              question: trimmed,
+              priority: editingPriority,
+              related_to: cleanedTopic,
+              isEdited: true,
+            }
+          : q
+      )
     );
     setEditingId(null);
     setEditingText("");
+    setEditError("");
+    showInlineFeedback("Clarification question updated.");
+  };
+
+  const handleAddQuestion = (e) => {
+    e.preventDefault();
+    const trimmed = newQuestionText.trim();
+    if (!trimmed) {
+      setAddError("Please enter a clarification question before adding.");
+      return;
+    }
+    const normNew = normalizeQText(trimmed);
+    if (questions.some((q) => normalizeQText(q.question) === normNew)) {
+      setAddError("This clarification question is already on your list.");
+      return;
+    }
+    const topic = newQuestionTopic.trim() || "Custom Clarification";
+    const newQuestion = {
+      id: `q-custom-${Date.now()}`,
+      question: trimmed,
+      priority: newQuestionPriority,
+      related_to: topic,
+      reason: "Added manually during project review.",
+      status: "Pending",
+      isCustom: true,
+      ...(analysisId ? { analysisId } : {}),
+    };
+    onUpdateQuestions([...questions, newQuestion]);
+    setNewQuestionText("");
+    setNewQuestionTopic("");
+    setNewQuestionPriority("Medium");
+    setAddError("");
+    setShowAddForm(false);
+    showInlineFeedback(`Added clarification question for "${topic}".`);
+  };
+
+  const handleConfirmDeleteQuestion = (q) => {
+    onUpdateQuestions(questions.filter((item) => item.id !== q.id));
+    setConfirmDeleteQuestionId(null);
+    if (editingId === q.id) setEditingId(null);
+    if (answeringId === q.id) setAnsweringId(null);
+    showInlineFeedback(`Removed clarification question for "${q.related_to}".`);
   };
 
   const openAnswerForm = (q) => {
@@ -201,25 +293,136 @@ export default function ClarificationQuestionsPanel({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={handleCopyAll}
-          disabled={filteredQuestions.length === 0}
-          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#7C3AED] to-[#3B82F6] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:brightness-110 transition-all disabled:opacity-40"
-        >
-          {copiedAll ? (
-            <>
-              <Check className="h-3.5 w-3.5" />
-              Copied All
-            </>
-          ) : (
-            <>
-              <Copy className="h-3.5 w-3.5" />
-              Copy All Questions
-            </>
-          )}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setShowAddForm((prev) => !prev);
+              setAddError("");
+            }}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-[#F8FAFC] px-3.5 py-2 text-xs font-semibold text-[#10172A] hover:bg-slate-100 transition-colors"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            {showAddForm ? "Close Form" : "Add Question"}
+          </button>
+          <button
+            type="button"
+            onClick={handleCopyAll}
+            disabled={filteredQuestions.length === 0}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#7C3AED] to-[#3B82F6] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:brightness-110 transition-all disabled:opacity-40"
+          >
+            {copiedAll ? (
+              <>
+                <Check className="h-3.5 w-3.5" />
+                Copied All
+              </>
+            ) : (
+              <>
+                <Copy className="h-3.5 w-3.5" />
+                Copy All Questions
+              </>
+            )}
+          </button>
+        </div>
       </div>
+
+      {/* Add Custom Question Form */}
+      {showAddForm && (
+        <form
+          onSubmit={handleAddQuestion}
+          className="mb-4 rounded-xl border border-[#7C3AED]/25 bg-[#F8FAFC] p-4 space-y-3 animate-fadeInUp"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <label
+              htmlFor="add-question-input"
+              className="text-xs font-bold uppercase tracking-wider text-[#10172A]"
+            >
+              Add Clarification Question
+            </label>
+            <button
+              type="button"
+              onClick={() => {
+                setShowAddForm(false);
+                setAddError("");
+              }}
+              className="text-xs font-medium text-slate-500 hover:text-slate-700"
+            >
+              Cancel
+            </button>
+          </div>
+
+          <input
+            id="add-question-input"
+            type="text"
+            value={newQuestionText}
+            onChange={(e) => {
+              setNewQuestionText(e.target.value);
+              if (addError) setAddError("");
+            }}
+            placeholder="e.g., Should invoice PDFs include custom tax numbers per region?"
+            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-[#10172A] placeholder:text-slate-400 focus:border-[#7C3AED] focus:outline-none"
+            autoFocus
+          />
+
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="add-question-topic"
+                className="block text-[11px] font-semibold text-slate-600 mb-1"
+              >
+                Related Requirement / Topic
+              </label>
+              <input
+                id="add-question-topic"
+                type="text"
+                value={newQuestionTopic}
+                onChange={(e) => setNewQuestionTopic(e.target.value)}
+                placeholder="e.g., Billing & Taxes"
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-[#10172A] focus:border-[#7C3AED] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="add-question-priority"
+                className="block text-[11px] font-semibold text-slate-600 mb-1"
+              >
+                Priority
+              </label>
+              <select
+                id="add-question-priority"
+                value={newQuestionPriority}
+                onChange={(e) => setNewQuestionPriority(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#10172A] focus:border-[#7C3AED] focus:outline-none"
+              >
+                <option value="High">High Priority</option>
+                <option value="Medium">Medium Priority</option>
+                <option value="Low">Low Priority</option>
+              </select>
+            </div>
+          </div>
+
+          {addError && (
+            <div
+              role="alert"
+              className="flex items-center gap-1.5 text-xs font-medium text-rose-600"
+            >
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+              <span>{addError}</span>
+            </div>
+          )}
+
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#10172A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#172554]"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add Question
+            </button>
+          </div>
+        </form>
+      )}
 
       {/* Inline Feedback Banner */}
       {statusFeedback && (
@@ -375,6 +578,20 @@ export default function ClarificationQuestionsPanel({
 
                     <button
                       type="button"
+                      onClick={() => {
+                        setConfirmDeleteQuestionId(q.id);
+                        setConfirmDeleteId(null);
+                      }}
+                      title="Delete question"
+                      aria-label={`Delete question ${index + 1}`}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-500 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                      Delete Q
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() => handleCopySingle(q)}
                       title="Copy question"
                       className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
@@ -394,42 +611,104 @@ export default function ClarificationQuestionsPanel({
                   </div>
                 </div>
 
-                {/* Question Text / Edit Question Form */}
-                {isEditingThis ? (
-                  <div className="flex flex-col sm:flex-row gap-2 mt-2">
-                    <label htmlFor={`edit-q-${q.id}`} className="sr-only">
-                      Edit clarification question
-                    </label>
-                    <input
-                      id={`edit-q-${q.id}`}
-                      type="text"
-                      value={editingText}
-                      onChange={(e) => setEditingText(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") saveEditQuestion(q.id);
-                        if (e.key === "Escape") setEditingId(null);
-                      }}
-                      className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-[#10172A] focus:border-[#7C3AED] focus:outline-none"
-                      autoFocus
-                    />
-                    <div className="flex gap-1.5">
+                {/* Inline Confirm Delete Question */}
+                {confirmDeleteQuestionId === q.id && (
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+                    <span className="font-semibold">
+                      Remove this clarification question{isAnswered ? " and its recorded answer" : ""}?
+                    </span>
+                    <div className="flex items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() => saveEditQuestion(q.id)}
-                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                        onClick={() => handleConfirmDeleteQuestion(q)}
+                        className="rounded-md bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-rose-700"
                       >
-                        <Save className="h-3.5 w-3.5" />
-                        Save
+                        Confirm Remove
                       </button>
                       <button
                         type="button"
-                        onClick={() => setEditingId(null)}
-                        className="inline-flex items-center gap-1 rounded-lg bg-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-300"
+                        onClick={() => setConfirmDeleteQuestionId(null)}
+                        className="rounded-md bg-white border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
                       >
-                        <X className="h-3.5 w-3.5" />
                         Cancel
                       </button>
                     </div>
+                  </div>
+                )}
+
+                {/* Question Text / Edit Question Form */}
+                {isEditingThis ? (
+                  <div className="space-y-2 mt-2">
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <label htmlFor={`edit-q-${q.id}`} className="sr-only">
+                        Edit clarification question
+                      </label>
+                      <input
+                        id={`edit-q-${q.id}`}
+                        type="text"
+                        value={editingText}
+                        onChange={(e) => {
+                          setEditingText(e.target.value);
+                          if (editError) setEditError("");
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") saveEditQuestion(q.id);
+                          if (e.key === "Escape") {
+                            setEditingId(null);
+                            setEditError("");
+                          }
+                        }}
+                        className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-[#10172A] focus:border-[#7C3AED] focus:outline-none"
+                        autoFocus
+                      />
+                      <div className="flex gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => saveEditQuestion(q.id)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                        >
+                          <Save className="h-3.5 w-3.5" />
+                          Save
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingId(null);
+                            setEditError("");
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg bg-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-300"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <input
+                        type="text"
+                        aria-label="Edit related topic"
+                        value={editingRelatedTo}
+                        onChange={(e) => setEditingRelatedTo(e.target.value)}
+                        placeholder="Related requirement"
+                        className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-[#10172A] focus:border-[#7C3AED] focus:outline-none"
+                      />
+                      <select
+                        aria-label="Edit question priority"
+                        value={editingPriority}
+                        onChange={(e) => setEditingPriority(e.target.value)}
+                        className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#10172A] focus:border-[#7C3AED] focus:outline-none"
+                      >
+                        <option value="High">High Priority</option>
+                        <option value="Medium">Medium Priority</option>
+                        <option value="Low">Low Priority</option>
+                      </select>
+                    </div>
+                    {editError && (
+                      <div role="alert" className="flex items-center gap-1.5 text-xs font-medium text-rose-600">
+                        <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                        <span>{editError}</span>
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <p className="text-sm font-semibold text-[#10172A] leading-snug">

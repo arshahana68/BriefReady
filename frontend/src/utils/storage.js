@@ -186,6 +186,8 @@ function normalizeDeliverables(rawDeliverables) {
         typeof item.source_document === "string" && item.source_document.trim()
           ? item.source_document.trim()
           : null,
+      ...(item.isCustom ? { isCustom: true } : {}),
+      ...(item.isEdited ? { isEdited: true } : {}),
     }));
 }
 
@@ -261,6 +263,8 @@ function normalizeQuestions(rawQuestions, questionAnswers = {}, analysisId = "")
           "Clarifies scope before implementation begins."
         ),
         status: rawAns ? "Answered" : "Pending",
+        ...(item.isCustom ? { isCustom: true } : {}),
+        ...(item.isEdited ? { isEdited: true } : {}),
         ...(analysisId ? { analysisId } : {}),
         ...(rawAns ? { answer: rawAns, answeredAt } : {}),
       };
@@ -745,6 +749,13 @@ export function normalizeAnalysisEntry(rawEntry) {
       )
     : null;
 
+  const normalizeIdList = (arr) =>
+    Array.isArray(arr)
+      ? Array.from(
+          new Set(arr.filter((v) => typeof v === "string" && v.trim()).map((v) => v.trim()))
+        ).slice(0, 50)
+      : [];
+
   return {
     analysisId,
     id: analysisId,
@@ -752,6 +763,8 @@ export function normalizeAnalysisEntry(rawEntry) {
     clientName: asNonEmptyString(rawEntry.clientName, "") || null,
     connectedStatus: asNonEmptyString(rawEntry.connectedStatus, "") || null,
     briefEditedManually: Boolean(rawEntry.briefEditedManually),
+    deletedQuestionIds: normalizeIdList(rawEntry.deletedQuestionIds),
+    deletedDeliverableIds: normalizeIdList(rawEntry.deletedDeliverableIds),
     timestamp: asNonEmptyString(rawEntry.timestamp, "Saved"),
     createdAt: asNonEmptyString(rawEntry.createdAt, new Date().toISOString()),
     updatedAt: asNonEmptyString(rawEntry.updatedAt, new Date().toISOString()),
@@ -767,6 +780,155 @@ export function normalizeAnalysisEntry(rawEntry) {
     scopeChecks: normalizeScopeChecks(rawEntry.scopeChecks),
     negotiationDrafts: normalizeNegotiationDrafts(rawEntry.negotiationDrafts),
   };
+}
+
+function normKey(value) {
+  return typeof value === "string"
+    ? value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()
+    : "";
+}
+
+/**
+ * Merge newly reconciled deliverables with existing user edits, additions,
+ * deletions, and completion checkboxes so nothing is lost on save or sync.
+ */
+export function mergeDeliverablesPreservingEdits(
+  serverDeliverables = [],
+  existingDeliverables = [],
+  deletedDeliverableIds = []
+) {
+  const deletedSet = new Set(deletedDeliverableIds || []);
+  const prevList = Array.isArray(existingDeliverables) ? existingDeliverables : [];
+  const prevById = new Map(prevList.map((d) => [d.id, d]));
+  const prevByTitle = new Map(
+    prevList.map((d) => [String(d.title || "").trim().toLowerCase(), d])
+  );
+
+  const merged = [];
+  const seenIds = new Set();
+  const seenTitles = new Set();
+
+  for (const d of Array.isArray(serverDeliverables) ? serverDeliverables : []) {
+    if (!d || !d.title || deletedSet.has(d.id)) continue;
+    const prev =
+      prevById.get(d.id) ||
+      prevByTitle.get(String(d.title || "").trim().toLowerCase());
+    const finalTitle = prev?.isEdited ? prev.title : d.title;
+    const titleKey = String(finalTitle || "").trim().toLowerCase();
+    if (seenIds.has(d.id) || seenTitles.has(titleKey)) continue;
+    seenIds.add(d.id);
+    seenTitles.add(titleKey);
+    merged.push({
+      ...d,
+      title: finalTitle,
+      completed: prev ? Boolean(prev.completed) : Boolean(d.completed),
+      ...(prev?.isEdited ? { isEdited: true } : {}),
+      ...(prev?.isCustom ? { isCustom: true } : {}),
+    });
+  }
+
+  for (const prevItem of prevList) {
+    if (!prevItem || deletedSet.has(prevItem.id)) continue;
+    const isCustomOrAdded =
+      Boolean(prevItem.isCustom) ||
+      String(prevItem.id || "").startsWith("del-custom-");
+    if (!isCustomOrAdded) continue;
+    const titleKey = String(prevItem.title || "").trim().toLowerCase();
+    if (seenIds.has(prevItem.id) || seenTitles.has(titleKey)) continue;
+    seenIds.add(prevItem.id);
+    seenTitles.add(titleKey);
+    merged.push(prevItem);
+  }
+
+  return merged;
+}
+
+/**
+ * Merge server clarification questions with local additions, edits, deletions,
+ * and remote/local recorded answers without introducing duplicate questions.
+ */
+export function mergeQuestionsPreservingEdits(
+  serverQuestions = [],
+  existingQuestions = [],
+  remoteAnswers = {},
+  deletedQuestionIds = [],
+  analysisId = "",
+  nowIso = new Date().toISOString()
+) {
+  const deletedSet = new Set(deletedQuestionIds || []);
+  const prevList = Array.isArray(existingQuestions) ? existingQuestions : [];
+  const prevById = new Map(prevList.map((q) => [q.id, q]));
+  const merged = [];
+  const seenIds = new Set();
+  const seenQKeys = new Set();
+
+  const applyAnswerState = (qObj, prevObj) => {
+    const remote = remoteAnswers && typeof remoteAnswers === "object" ? remoteAnswers[qObj.id] : null;
+    if (remote && typeof remote.answer === "string" && remote.answer.trim()) {
+      return {
+        ...qObj,
+        answer: remote.answer.trim(),
+        answeredAt: remote.answered_at || prevObj?.answeredAt || nowIso,
+        status: "Answered",
+        ...(analysisId ? { analysisId } : {}),
+      };
+    }
+    if (prevObj && typeof prevObj.answer === "string" && prevObj.answer.trim()) {
+      return {
+        ...qObj,
+        answer: prevObj.answer.trim(),
+        answeredAt: prevObj.answeredAt || nowIso,
+        status: "Answered",
+        ...(analysisId ? { analysisId } : {}),
+      };
+    }
+    return {
+      ...qObj,
+      status: "Pending",
+      ...(analysisId ? { analysisId } : {}),
+    };
+  };
+
+  for (const sq of Array.isArray(serverQuestions) ? serverQuestions : []) {
+    if (!sq || !sq.question || deletedSet.has(sq.id)) continue;
+    const prev = prevById.get(sq.id);
+    const questionText = prev?.isEdited ? prev.question : prev?.question || sq.question;
+    const qKey = normKey(questionText);
+    const candidate = applyAnswerState(
+      {
+        ...sq,
+        question: questionText,
+        priority: prev?.isEdited ? prev.priority : sq.priority,
+        related_to: prev?.isEdited ? prev.related_to : sq.related_to,
+        ...(prev?.isEdited ? { isEdited: true } : {}),
+      },
+      prev
+    );
+    const isAnswered = candidate.status === "Answered";
+    if (seenIds.has(candidate.id) || (seenQKeys.has(qKey) && !isAnswered)) continue;
+    seenIds.add(candidate.id);
+    seenQKeys.add(qKey);
+    merged.push(candidate);
+  }
+
+  for (const prev of prevList) {
+    if (!prev || !prev.question || deletedSet.has(prev.id)) continue;
+    const isCustomOrKept =
+      Boolean(prev.isCustom) ||
+      String(prev.id || "").startsWith("q-custom-");
+    if (!isCustomOrKept && seenIds.has(prev.id)) continue;
+    if (!isCustomOrKept) continue;
+    const qKey = normKey(prev.question);
+    const candidate = applyAnswerState({ ...prev, isCustom: true }, prev);
+    if (seenIds.has(candidate.id) || (seenQKeys.has(qKey) && candidate.status !== "Answered")) {
+      continue;
+    }
+    seenIds.add(candidate.id);
+    seenQKeys.add(qKey);
+    merged.push(candidate);
+  }
+
+  return merged;
 }
 
 export function normalizeWorkspaceState(rawPayload) {

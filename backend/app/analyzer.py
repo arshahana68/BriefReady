@@ -122,6 +122,131 @@ def _resolve_finding_metadata(
     return severity, f"Confirm missing {cat_lower} requirements with the client before locking scope or timeline."
 
 
+def _norm_question_key(text: Optional[str]) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", (text or "").lower()).strip()
+
+
+def _deduplicate_and_enrich_questions(
+    raw_questions: List[Dict[str, Any]],
+    unclear_items: List[RequirementItem],
+    missing_items: List[RequirementItem],
+) -> List[ClarificationQuestion]:
+    """
+    Build a deduplicated, prioritized list of relevant ClarificationQuestions derived from
+    Unclear and Missing findings, avoiding duplicate wording/topics and redundant questions
+    for already-answered items.
+    """
+    priority_rank = {"High": 0, "Medium": 1, "Low": 2}
+    questions: List[ClarificationQuestion] = []
+    seen_q_keys: set[str] = set()
+    seen_topics: set[str] = set()
+    answered_topics: set[str] = set()
+    answered_q_keys: set[str] = set()
+
+    # Pass 1: preserve any explicitly answered items first so pending duplicates are excluded
+    ordered_raw = sorted(
+        list(raw_questions or []),
+        key=lambda item: 0
+        if (str(item.get("answer") or "").strip() or item.get("status") == "Answered")
+        else 1,
+    )
+
+    for idx, item in enumerate(ordered_raw, start=1):
+        q_text = str(item.get("question") or "").strip()
+        if not q_text:
+            continue
+        q_key = _norm_question_key(q_text)
+        related_to = str(item.get("related_to") or "Project Scope").strip()
+        topic_key = _norm_question_key(related_to)
+        is_answered = bool(str(item.get("answer") or "").strip()) or item.get("status") == "Answered"
+
+        if q_key in seen_q_keys:
+            continue
+        if topic_key and topic_key in seen_topics and not is_answered:
+            continue
+        if not is_answered and (
+            q_key in answered_q_keys or (topic_key and topic_key in answered_topics)
+        ):
+            continue
+
+        prio = item.get("priority", "Medium")
+        if prio not in ("High", "Medium", "Low"):
+            prio = "Medium"
+
+        seen_q_keys.add(q_key)
+        if topic_key:
+            seen_topics.add(topic_key)
+        if is_answered:
+            answered_q_keys.add(q_key)
+            if topic_key:
+                answered_topics.add(topic_key)
+
+        questions.append(
+            ClarificationQuestion(
+                id=str(item.get("id") or f"q-{len(questions) + 1}"),
+                question=q_text,
+                priority=prio,  # type: ignore[arg-type]
+                related_to=related_to,
+                reason=str(
+                    item.get("reason")
+                    or "Clarifies scope before implementation begins."
+                ).strip(),
+            )
+        )
+
+    # Pass 2: ensure every Unclear and Missing finding is covered by a relevant question
+    has_timeline_date_q = any(
+        any(k in q.related_to.lower() for k in ("ambiguous urgency", "ambiguous delivery", "exact delivery date"))
+        or any(k in q.question.lower() for k in ("target launch date", "delivery date", "hard deadline"))
+        for q in questions
+    )
+
+    for finding in list(unclear_items) + list(missing_items):
+        topic = (finding.name or "").strip()
+        topic_key = _norm_question_key(topic)
+        if not topic or topic_key in seen_topics or topic_key in answered_topics:
+            continue
+        if (finding.category or "").strip().lower() == "timeline" and has_timeline_date_q:
+            continue
+
+        action = (finding.suggested_action or "").strip()
+        cleaned_action = re.sub(
+            r"^(?:Clarify with the client|Request from the client)\s*:\s*",
+            "",
+            action,
+            flags=re.IGNORECASE,
+        ).strip()
+        if cleaned_action.endswith("?"):
+            q_text = cleaned_action
+        elif finding.status == "Unclear":
+            q_text = f"Can you specify measurable criteria or examples for '{topic}'?"
+        else:
+            q_text = f"Could you clarify your requirements for '{topic}'?"
+
+        q_key = _norm_question_key(q_text)
+        if q_key in seen_q_keys or q_key in answered_q_keys:
+            continue
+
+        prio = finding.severity if finding.severity in ("High", "Medium", "Low") else "Medium"
+        seen_q_keys.add(q_key)
+        seen_topics.add(topic_key)
+        if (finding.category or "").strip().lower() == "timeline":
+            has_timeline_date_q = True
+
+        questions.append(
+            ClarificationQuestion(
+                id=f"q-{len(questions) + 1}",
+                question=q_text,
+                priority=prio,  # type: ignore[arg-type]
+                related_to=topic,
+                reason=finding.explanation,
+            )
+        )
+
+    questions.sort(key=lambda q: priority_rank.get(q.priority, 1))
+    return questions
+
+
 def _sanitize_and_validate_payload(
     raw_data: Dict[str, Any],
     original_request: str,
@@ -267,28 +392,11 @@ def _sanitize_and_validate_payload(
             )
         )
 
-    priority_rank = {"High": 0, "Medium": 1, "Low": 2}
-    questions: List[ClarificationQuestion] = []
-    for idx, item in enumerate(raw_data.get("clarification_questions", []), start=1):
-        q_text = str(item.get("question") or "").strip()
-        if not q_text:
-            continue
-        prio = item.get("priority", "Medium")
-        if prio not in ("High", "Medium", "Low"):
-            prio = "Medium"
-        questions.append(
-            ClarificationQuestion(
-                id=str(item.get("id") or f"q-{idx}"),
-                question=q_text,
-                priority=prio,
-                related_to=str(item.get("related_to") or "Project Scope").strip(),
-                reason=str(
-                    item.get("reason")
-                    or "Clarifies scope before implementation begins."
-                ).strip(),
-            )
-        )
-    questions.sort(key=lambda q: priority_rank.get(q.priority, 1))
+    questions = _deduplicate_and_enrich_questions(
+        raw_questions=raw_data.get("clarification_questions", []),
+        unclear_items=unclear_items,
+        missing_items=missing_items,
+    )
 
     # Merge deterministic conflict detection with LLM-detected conflicts (verbatim evidence required)
     deterministic_conflicts = detect_conflicts(
