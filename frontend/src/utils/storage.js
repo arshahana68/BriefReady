@@ -120,6 +120,16 @@ function normalizeRequirementList(value, defaultStatus) {
         typeof item.category === "string" && item.category.trim()
           ? item.category.trim()
           : "Scope",
+      severity:
+        item.severity === "High" ||
+        item.severity === "Medium" ||
+        item.severity === "Low"
+          ? item.severity
+          : null,
+      suggested_action:
+        typeof item.suggested_action === "string" && item.suggested_action.trim()
+          ? item.suggested_action.trim()
+          : null,
       source_type:
         item.source_type === "document" ||
         item.source_type === "both" ||
@@ -371,6 +381,10 @@ function normalizeConflicts(rawConflicts) {
         c.suggested_question,
         "Please clarify how these requirements should be prioritized."
       ),
+      suggested_action:
+        typeof c.suggested_action === "string" && c.suggested_action.trim()
+          ? c.suggested_action.trim()
+          : null,
     }));
 }
 

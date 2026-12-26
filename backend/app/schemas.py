@@ -60,6 +60,14 @@ class RequirementItem(BaseModel):
         default=None,
         description="Domain category such as Scope, Feature, Deliverable, Timeline, Design, Technical, Budget.",
     )
+    severity: Optional[Literal["Low", "Medium", "High"]] = Field(
+        default=None,
+        description="Impact severity (High, Medium, Low), populated for Unclear and Missing findings.",
+    )
+    suggested_action: Optional[str] = Field(
+        default=None,
+        description="Concise actionable next step to resolve or clarify this finding.",
+    )
     source_type: RequirementSourceType = "manual"
     source_document: Optional[str] = None
 
@@ -124,6 +132,10 @@ class ConflictItem(BaseModel):
     supporting_evidence: List[str] = Field(default_factory=list)
     explanation: str
     suggested_question: str
+    suggested_action: Optional[str] = Field(
+        default=None,
+        description="Recommended concrete resolution step for the conflicting requirements.",
+    )
 
 
 class MissingDependencyItem(BaseModel):
@@ -282,6 +294,10 @@ class ScopeChangeItem(BaseModel):
     timeline_impact: str
     budget_impact: str
     recommended_action: str
+    suggested_action: Optional[str] = Field(
+        default=None,
+        description="Unified suggested action aligned with recommended_action.",
+    )
 
 
 class ScopeCheckResponse(BaseModel):

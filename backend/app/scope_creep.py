@@ -57,16 +57,28 @@ INTEGRATION_CATALOG: List[Tuple[str, str, str, str]] = [
     (r"\bsubscriptions?\b|\brecurring\s+billing\b", "Recurring subscription billing", "Expanded Scope", "High"),
     (r"\bseo\b|\bsearch\s+engine\s+optimization\b", "SEO optimization deliverables", "Additional Deliverable", "Low"),
     (r"\binventory\s+management\b|\bstock\s+tracking\b", "Inventory management module", "New Feature", "High"),
+    (r"\bmulti[- ]vendor\b|\bvendor\s+marketplace\b", "Multi-vendor marketplace expansion", "Expanded Scope", "High"),
+    (r"\b(?:booking\s+calendar|appointment\s+scheduling)\b", "Appointment booking / calendar", "New Feature", "Medium"),
+    (r"\b(?:blog\s+(?:section|module)|cms\b)\b", "Blog / CMS management module", "Additional Deliverable", "Medium"),
+    (r"\b(?:reviews?\s+and\s+ratings?|customer\s+reviews?|star\s+ratings?)\b", "Reviews & ratings system", "New Feature", "Low"),
+    (r"\baudit\s+logs?\b|\bactivity\s+logs?\b", "Audit & activity logging", "New Feature", "Medium"),
+    (r"\b(?:2fa|two[- ]factor\s+authentication|mfa)\b", "Two-factor authentication (2FA)", "Expanded Scope", "Medium"),
+    (r"\b(?:public\s+api|webhook\s+integration|rest\s+api\s+access)\b", "External API / webhook access", "New Integration", "High"),
 ]
 
 # Feature / deliverable extraction phrases specific to follow-up requests
 FOLLOWUP_ADDITION_PATTERN = re.compile(
     r"\b(?:also\s+(?:add|need|want|include|build|create|support|integrate)|"
-    r"can\s+(?:we|you)\s+(?:also\s+)?(?:add|include|build|create|integrate|support)|"
+    r"can\s+(?:we|you|it)\s+(?:also\s+)?(?:add|include|build|create|integrate|support)|"
+    r"could\s+(?:we|you|it)\s+(?:also\s+)?(?:add|include|support)|"
     r"please\s+(?:also\s+)?(?:add|include|build|integrate|support)|"
     r"we\s+(?:also\s+)?(?:need|want|require)|"
     r"in\s+addition(?:,)?\s+(?:we\s+need|add|include)?|"
     r"additionally(?:,)?\s+(?:we\s+need|add|include)?|"
+    r"one\s+more\s+thing\s*[:\-]?\s*|"
+    r"don'?t\s+forget\s+(?:to\s+(?:add|include|build)\s+)?|"
+    r"what\s+about\s+(?:adding|including)?|"
+    r"let'?s\s+(?:also\s+)?(?:add|include|build|switch\s+to)|"
     r"expand\s+(?:the\s+)?(?:scope|project)\s+(?:with|to\s+include)|"
     r"with\s+(?:an?\s+)?(?:additional|extra|new))\s+([^.!?\n;]+)",
     flags=re.IGNORECASE,
@@ -226,6 +238,11 @@ def sanitize_scope_check_response(
         seen_evidence_norm.add(ev_key)
 
         default_tl, default_bud = _qualitative_impacts(cat, sev)
+        action_text = str(
+            item.get("recommended_action")
+            or item.get("suggested_action")
+            or "Confirm with the client whether to include this in a formal scope change addendum or defer to Phase 2."
+        ).strip()
         changes.append(
             ScopeChangeItem(
                 id=str(item.get("id") or f"sc-{len(changes) + 1}"),
@@ -240,10 +257,8 @@ def sanitize_scope_check_response(
                 ).strip(),
                 timeline_impact=str(item.get("timeline_impact") or default_tl).strip(),
                 budget_impact=str(item.get("budget_impact") or default_bud).strip(),
-                recommended_action=str(
-                    item.get("recommended_action")
-                    or "Confirm with the client whether to include this in a formal scope change addendum or defer to Phase 2."
-                ).strip(),
+                recommended_action=action_text,
+                suggested_action=action_text,
             )
         )
 

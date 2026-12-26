@@ -130,8 +130,41 @@ function createMemoryStorage(initial = {}) {
         { id: "c2", name: "Technology: Stripe", status: "Confirmed", explanation: "y", evidence: "Stripe", source_type: "document", source_document: "scope.pdf" },
         { id: "c3", name: "Payment Gateway: Stripe", status: "Confirmed", explanation: "z", evidence: "Stripe", source_type: "clarification", source_document: "Client Q&A (Client)" },
       ],
-      unclear: [],
-      missing: [],
+      unclear: [
+        {
+          id: "u1",
+          name: "Vague style",
+          status: "Unclear",
+          explanation: "Subjective term.",
+          evidence: "modern",
+          category: "Design",
+          severity: "Medium",
+          suggested_action: "Share 2-3 visual references.",
+        },
+      ],
+      missing: [
+        {
+          id: "m1",
+          name: "Budget Range",
+          status: "Missing",
+          explanation: "Not supplied.",
+          evidence: null,
+          category: "Budget",
+          severity: "High",
+          suggested_action: "Request approved budget range.",
+        },
+      ],
+      conflicts: [
+        {
+          id: "conf-alert-1",
+          title: "Static vs Dynamic",
+          severity: "High",
+          supporting_evidence: ["static html", "payments"],
+          explanation: "Static HTML cannot process payments.",
+          suggested_question: "Allow serverless API?",
+          suggested_action: "Confirm backend/serverless API before coding.",
+        },
+      ],
       project_brief: {
         project_overview: "Initial overview A",
         confirmed_features: ["Product catalog", "Stripe checkout"],
@@ -251,6 +284,11 @@ function createMemoryStorage(initial = {}) {
   assert.equal(restoredA.result.confirmed[1].source_type, "document");
   assert.equal(restoredA.result.confirmed[1].source_document, "scope.pdf");
   assert.equal(restoredA.result.confirmed[2].source_type, "clarification");
+  assert.equal(restoredA.result.unclear[0].severity, "Medium");
+  assert.equal(restoredA.result.unclear[0].suggested_action, "Share 2-3 visual references.");
+  assert.equal(restoredA.result.missing[0].severity, "High");
+  assert.equal(restoredA.result.missing[0].suggested_action, "Request approved budget range.");
+  assert.equal(restoredA.result.conflicts[0].suggested_action, "Confirm backend/serverless API before coding.");
   assert.deepEqual(restoredA.result.project_brief.functional_requirements, [
     "Product catalog",
     "Stripe checkout",

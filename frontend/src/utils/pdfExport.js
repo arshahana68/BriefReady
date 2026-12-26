@@ -386,10 +386,10 @@ export function buildBriefPdfDocument(entry, options = {}) {
   drawSectionHeading("5", "Unclear & Missing Requirements", "Gaps Requiring Confirmation");
   const gapRows = [
     ...unclearList.map((u) => [
-      "Unclear",
+      u.severity ? `Unclear (${u.severity})` : "Unclear",
       u.name,
       u.category || "Scope",
-      u.explanation,
+      u.suggested_action ? `${u.explanation}\nAction: ${u.suggested_action}` : u.explanation,
       u.evidence ? `"${u.evidence}"` : "Ambiguous wording",
     ]),
     ...missingList.map((m) => {
@@ -399,11 +399,16 @@ export function buildBriefPdfDocument(entry, options = {}) {
           q.answer.trim() &&
           (q.related_to || "").trim().toLowerCase() === m.name.trim().toLowerCase()
       );
+      const baseText = resolvedQ
+        ? `${m.explanation} | Client answer: "${resolvedQ.answer}"`
+        : m.suggested_action
+        ? `${m.explanation}\nAction: ${m.suggested_action}`
+        : m.explanation;
       return [
-        resolvedQ ? "Missing (Client Answered)" : "Missing",
+        resolvedQ ? "Missing (Client Answered)" : m.severity ? `Missing (${m.severity})` : "Missing",
         m.name,
         m.category || "Scope",
-        resolvedQ ? `${m.explanation} | Client answer: "${resolvedQ.answer}"` : m.explanation,
+        baseText,
         "Not supplied in original request",
       ];
     }),
@@ -459,12 +464,12 @@ export function buildBriefPdfDocument(entry, options = {}) {
   const conflicts = result.conflicts || [];
   if (conflicts.length > 0) {
     runTable(
-      ["Conflict", "Severity", "Supporting Evidence", "Explanation & Suggested Question"],
+      ["Conflict", "Severity", "Supporting Evidence", "Explanation & Resolution"],
       conflicts.map((c) => [
         c.title,
         c.severity,
         (c.supporting_evidence || []).map((e) => `"${e}"`).join(", ") || "N/A",
-        `${c.explanation}\nSuggested Question: ${c.suggested_question}`,
+        `${c.explanation}${c.suggested_action ? `\nSuggested Action: ${c.suggested_action}` : ""}\nSuggested Question: ${c.suggested_question}`,
       ]),
       {
         columnStyles: {

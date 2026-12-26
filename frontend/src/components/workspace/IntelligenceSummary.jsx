@@ -569,6 +569,13 @@ export default function IntelligenceSummary({
                       {conflict.explanation}
                     </p>
 
+                    {conflict.suggested_action && (
+                      <div className="rounded-lg border border-slate-200 bg-white/80 px-3 py-2 text-xs text-slate-700">
+                        <span className="font-bold text-[#10172A]">Suggested Action: </span>
+                        <span>{conflict.suggested_action}</span>
+                      </div>
+                    )}
+
                     {Array.isArray(conflict.supporting_evidence) &&
                       conflict.supporting_evidence.length > 0 && (
                         <div className="flex flex-wrap items-center gap-1.5 pt-0.5">

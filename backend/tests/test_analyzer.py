@@ -1111,6 +1111,111 @@ def test_improved_project_brief_extraction() -> None:
     print("[PASS] Improved structured project brief extraction & LLM sanitization verified")
 
 
+def test_four_pillar_detection_accuracy_and_metadata() -> None:
+    os.environ["FORCE_FALLBACK"] = "true"
+
+    # 1. Missing project requirements (API specs, privacy/compliance, notification channels, target audience)
+    missing_req = (
+        "Build a healthcare clinic workflow with patient reminders, "
+        "appointment webhooks, and third-party API sync."
+    )
+    resp_miss = asyncio.run(analyze_project_request(missing_req))
+    miss_names = {m.name for m in resp_miss.missing}
+    assert "Third-Party API & Integration Specifications" in miss_names, miss_names
+    assert "Security, Privacy & Compliance Requirements" in miss_names, miss_names
+    assert "Notification Channels & Trigger Rules" in miss_names, miss_names
+    for item in resp_miss.missing:
+        assert item.severity in ("High", "Medium", "Low"), item
+        assert item.explanation and len(item.explanation) >= 10
+        assert item.suggested_action and len(item.suggested_action) >= 10
+
+    no_aud_req = "Build a metrics portal with reporting charts."
+    resp_aud = asyncio.run(analyze_project_request(no_aud_req))
+    assert any(m.name == "Target Audience & User Personas" for m in resp_aud.missing), resp_aud.missing
+
+    # 2. Unclear or ambiguous client expectations (budget wording, volume, open timeline, AI buzzwords)
+    unclear_req = (
+        "Build an AI-powered booking portal with many pages and a user-friendly dashboard. "
+        "Keep it affordable with a flexible timeline."
+    )
+    resp_unc = asyncio.run(analyze_project_request(unclear_req))
+    unc_names = {u.name for u in resp_unc.unclear}
+    assert "Unscoped smart/AI capability claim" in unc_names, unc_names
+    assert "Unquantified scope volume" in unc_names, unc_names
+    assert "Ambiguous budget expectation" in unc_names, unc_names
+    assert "Open-ended timeline expectation" in unc_names, unc_names
+    for u in resp_unc.unclear:
+        assert u.severity in ("High", "Medium", "Low"), u
+        assert u.explanation and len(u.explanation) >= 10
+        assert u.suggested_action and len(u.suggested_action) >= 10
+        assert _find_verbatim_evidence(unclear_req, u.evidence) is not None
+
+    # 3. Conflicting requirements (platform exclusive, guest-only vs subscriptions, no-third-party vs Stripe, dual timelines)
+    conflict_req = (
+        "Build a web-only portal that also includes a native iOS app. "
+        "Must allow anonymous only checkout with recurring billing subscriptions, "
+        "and follow a no third-party APIs policy while integrating Stripe. "
+        "Launch within 3 days, or flexible timeline."
+    )
+    resp_conf = asyncio.run(analyze_project_request(conflict_req))
+    c_titles = {c.title for c in resp_conf.conflicts}
+    assert "Web/Desktop-Only Constraint vs. Mobile App Deliverable" in c_titles, c_titles
+    assert "Guest-Only Access vs. Account-Dependent Features" in c_titles, c_titles
+    assert "No-Third-Party Policy vs. External Service Integrations" in c_titles, c_titles
+    assert "Contradictory Timeline Instructions" in c_titles, c_titles
+    for c in resp_conf.conflicts:
+        assert c.severity in ("High", "Medium", "Low"), c
+        assert c.explanation and len(c.explanation) >= 10
+        assert c.suggested_action and len(c.suggested_action) >= 10
+        assert len(c.supporting_evidence) >= 2
+
+    # 4. Potential scope creep when new requests go beyond agreed scope
+    sc_req = ScopeCheckRequest(
+        original_request="Build a photography portfolio website with an image gallery and contact form.",
+        confirmed_scope=["Photography portfolio website", "Image gallery", "Contact form"],
+        original_timeline="4 weeks",
+        original_budget="$2,500",
+        follow_up_message=(
+            "One more thing: please add appointment scheduling, a blog section, "
+            "and customer reviews and ratings."
+        ),
+    )
+    resp_sc = asyncio.run(analyze_scope_creep(sc_req))
+    assert resp_sc.scope_creep_detected is True
+    assert resp_sc.overall_creep_risk in ("Medium", "High")
+    assert len(resp_sc.changes) >= 3, resp_sc.changes
+    for ch in resp_sc.changes:
+        assert ch.severity in ("High", "Medium", "Low")
+        assert ch.explanation and len(ch.explanation) >= 10
+        assert ch.recommended_action and ch.suggested_action == ch.recommended_action
+        assert _find_verbatim_evidence(sc_req.follow_up_message, ch.evidence) is not None
+
+    # Confirm LLM output without severity/suggested_action is enriched cleanly
+    llm_raw = {
+        "confirmed": [
+            {"id": "c1", "name": "Website", "status": "Confirmed", "explanation": "Stated.", "evidence": "website"}
+        ],
+        "unclear": [
+            {"id": "u1", "name": "Vague style", "status": "Unclear", "explanation": "Subjective.", "evidence": "modern", "category": "Design"}
+        ],
+        "missing": [
+            {"id": "m1", "name": "Budget Range", "status": "Missing", "explanation": "Not given.", "evidence": None, "category": "Budget"}
+        ],
+        "project_brief": {"project_overview": "Build a modern website."},
+        "deliverables": [{"id": "d1", "title": "Website", "completed": False, "evidence": "website"}],
+        "clarification_questions": [
+            {"id": "q1", "question": "What budget range is approved?", "priority": "High", "related_to": "Budget Range", "reason": "Scoping."}
+        ],
+    }
+    sanitized = _sanitize_and_validate_payload(llm_raw, "Build a modern website.", "llm", "gemini-2.5-flash")
+    assert sanitized.unclear[0].severity == "Medium"
+    assert sanitized.unclear[0].suggested_action
+    assert sanitized.missing[0].severity == "High"
+    assert "What budget range is approved?" in (sanitized.missing[0].suggested_action or "")
+
+    print("[PASS] Four-pillar detection accuracy & severity/suggested_action contracts verified")
+
+
 def run_all_tests() -> None:
     os.environ["FORCE_FALLBACK"] = "true"
 
@@ -1155,6 +1260,7 @@ def run_all_tests() -> None:
     test_phase11_document_extraction_and_analysis()
     test_clarification_sync_and_brief_reconciliation()
     test_improved_project_brief_extraction()
+    test_four_pillar_detection_accuracy_and_metadata()
 
 
 if __name__ == "__main__":

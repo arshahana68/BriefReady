@@ -535,6 +535,7 @@ def detect_conflicts(
         raw_evidence: List[str],
         explanation: str,
         suggested_question: str,
+        suggested_action: Optional[str] = None,
     ) -> None:
         verified = _verify_evidence_list(text, raw_evidence, evidence_finder)
         if len(verified) < 2:
@@ -551,6 +552,7 @@ def detect_conflicts(
                 supporting_evidence=verified,
                 explanation=explanation,
                 suggested_question=suggested_question,
+                suggested_action=suggested_action or f"Resolve contradiction before starting build: {suggested_question}",
             )
         )
 
@@ -590,6 +592,7 @@ def detect_conflicts(
                 f"Can we scope a minimal Version 1 prototype for '{tl_ev}', or extend the launch "
                 f"date to support the full {scope_evidence}?"
             ),
+            suggested_action="Propose a phased MVP cutover for the short deadline or revise the target launch date.",
         )
 
     # 2. Complex Platform Requirements vs Very Limited Budget
@@ -608,6 +611,7 @@ def detect_conflicts(
                 f"With a budget of {budget_ev}, would you prefer narrowing the initial scope to a single "
                 f"MVP workflow or adjusting the budget for full {scope_evidence} delivery?"
             ),
+            suggested_action="Present an MVP-only option or obtain written budget adjustment approval before scoping full features.",
         )
 
     # 3. Authentication / Private Dashboards vs No Login
@@ -663,6 +667,7 @@ def detect_conflicts(
                 "Should user authentication/login be enabled to protect private dashboards, "
                 "or should the dashboard be completely public with no user-specific data?"
             ),
+            suggested_action="Lock access-control rules with the client (authenticated private roles vs. public view) before schema design.",
         )
 
     # 4. Contradictory Static/No-Backend vs Dynamic Server Features
@@ -689,6 +694,7 @@ def detect_conflicts(
             suggested_question=(
                 f"Since '{dynamic_match.group(0)}' requires backend/API processing, are you open to a dynamic backend or serverless API instead of '{static_match.group(0)}'?"
             ),
+            suggested_action="Confirm backend/serverless architecture approval or remove dynamic server-dependent features from scope.",
         )
 
     # 5. Offline-Only vs Online-Dependent Features
@@ -713,6 +719,7 @@ def detect_conflicts(
             suggested_question=(
                 "Should the app support offline mode with automatic syncing once reconnected instead of being strictly offline-only?"
             ),
+            suggested_action="Clarify whether offline-first sync is intended or remove live online integrations.",
         )
 
     # 6. Single-Page Constraint vs Heavy Multi-Module System
@@ -732,6 +739,99 @@ def detect_conflicts(
             suggested_question=(
                 "Do you want a multi-page application for full workflows, or only a single-page showcase?"
             ),
+            suggested_action="Confirm site structure (multi-page app vs. landing page) before building navigation.",
+        )
+
+    # 7. Exclusive Platform Constraint vs Conflicting Target Platform
+    web_only_match = re.search(r"\b(?:web[- ]only|browser[- ]only|desktop[- ]only)\b", text, flags=re.IGNORECASE)
+    native_mobile_match = re.search(r"\b(?:ios\s+app|android\s+app|native\s+mobile(?:\s+app)?|mobile\s+app)\b", text, flags=re.IGNORECASE)
+    if web_only_match and native_mobile_match:
+        add_conflict(
+            title="Web/Desktop-Only Constraint vs. Mobile App Deliverable",
+            severity="High",
+            raw_evidence=[web_only_match.group(0), native_mobile_match.group(0)],
+            explanation=(
+                f"The request specifies '{web_only_match.group(0)}' while also requesting '{native_mobile_match.group(0)}'."
+            ),
+            suggested_question=(
+                f"Should we build only a browser-based app ('{web_only_match.group(0)}'), or include a dedicated '{native_mobile_match.group(0)}'?"
+            ),
+            suggested_action="Confirm target delivery platforms (responsive web vs. native iOS/Android) before technical setup.",
+        )
+
+    # 8. Guest/Anonymous-Only Constraint vs Personalized/Subscription Features
+    anon_only_match = re.search(
+        r"\b(?:anonymous\s+only|guest\s+(?:checkout\s+)?only|no\s+registration|without\s+registration)\b",
+        text,
+        flags=re.IGNORECASE,
+    )
+    personalized_match = re.search(
+        r"\b(?:subscriptions?|recurring\s+billing|order\s+history|saved\s+(?:profiles?|addresses?|preferences?)|role[- ]based)\b",
+        text,
+        flags=re.IGNORECASE,
+    )
+    if anon_only_match and personalized_match:
+        add_conflict(
+            title="Guest-Only Access vs. Account-Dependent Features",
+            severity="Medium",
+            raw_evidence=[anon_only_match.group(0), personalized_match.group(0)],
+            explanation=(
+                f"'{anon_only_match.group(0)}' conflicts with '{personalized_match.group(0)}', which typically depends on persistent user identity."
+            ),
+            suggested_question=(
+                f"Do you want lightweight token/email links for '{personalized_match.group(0)}', or should user registration be supported?"
+            ),
+            suggested_action="Define how persistent user state (email magic links vs. registered accounts) will work.",
+        )
+
+    # 9. Zero Third-Party Policy vs External Services/Gateways
+    no_third_party_match = re.search(
+        r"\b(?:no\s+third[- ]party(?:\s+(?:apis?|services?|tools?|integrations?))?|zero\s+external\s+apis?|100%\s+in[- ]house)\b",
+        text,
+        flags=re.IGNORECASE,
+    )
+    external_svc_match = re.search(
+        r"\b(?:stripe|razorpay|paypal|twilio|sendgrid|google\s+analytics|oauth|shopify)\b",
+        text,
+        flags=re.IGNORECASE,
+    )
+    if no_third_party_match and external_svc_match:
+        add_conflict(
+            title="No-Third-Party Policy vs. External Service Integrations",
+            severity="High",
+            raw_evidence=[no_third_party_match.group(0), external_svc_match.group(0)],
+            explanation=(
+                f"'{no_third_party_match.group(0)}' directly contradicts integrating external service '{external_svc_match.group(0)}'."
+            ),
+            suggested_question=(
+                f"Is '{external_svc_match.group(0)}' approved as an exception, or should it be excluded due to '{no_third_party_match.group(0)}'?"
+            ),
+            suggested_action="Approve an explicit vendor exception list or remove third-party dependencies from scope.",
+        )
+
+    # 10. Incompatible Dual Timelines (short urgency vs long/flexible schedule)
+    long_tl_match = re.search(
+        r"\b(?:\d+\s+months?|flexible\s+timeline|no\s+rush|not\s+urgent|next\s+year|q[34]\s+\d{4})\b",
+        text,
+        flags=re.IGNORECASE,
+    )
+    urgent_tl_match = re.search(
+        r"\b(?:asap|immediately|overnight|by\s+tomorrow|within\s+[1-5]\s+days?|three[- ]day\s+deadline)\b",
+        text,
+        flags=re.IGNORECASE,
+    )
+    if long_tl_match and urgent_tl_match:
+        add_conflict(
+            title="Contradictory Timeline Instructions",
+            severity="Medium",
+            raw_evidence=[urgent_tl_match.group(0), long_tl_match.group(0)],
+            explanation=(
+                f"The request mixes urgent phrasing ('{urgent_tl_match.group(0)}') with a longer/flexible horizon ('{long_tl_match.group(0)}')."
+            ),
+            suggested_question=(
+                f"Which schedule governs Version 1 delivery: '{urgent_tl_match.group(0)}' or '{long_tl_match.group(0)}'?"
+            ),
+            suggested_action="Separate immediate MVP milestones from later phased dates with written client sign-off.",
         )
 
     return conflicts

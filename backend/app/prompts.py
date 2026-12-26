@@ -50,7 +50,9 @@ Return ONLY valid JSON matching this exact schema (no markdown fences, no extra 
       "status": "Unclear",
       "explanation": "Why this expression is ambiguous or needs specific criteria.",
       "evidence": "exact verbatim substring from original request",
-      "category": "Design | Timeline | Scope | Quality | Feature"
+      "category": "Design | Timeline | Scope | Quality | Feature | Budget | Technical",
+      "severity": "High | Medium | Low",
+      "suggested_action": "Concrete action to turn this ambiguity into measurable acceptance criteria."
     }
   ],
   "missing": [
@@ -60,7 +62,9 @@ Return ONLY valid JSON matching this exact schema (no markdown fences, no extra 
       "status": "Missing",
       "explanation": "What detail was not supplied and why it is needed before development.",
       "evidence": null,
-      "category": "Timeline | Budget | Technical | Scope | Design | Content | Security | Integrations"
+      "category": "Timeline | Budget | Technical | Scope | Design | Content | Security | Integrations",
+      "severity": "High | Medium | Low",
+      "suggested_action": "Concrete action or question to capture this missing detail before development."
     }
   ],
   "project_brief": {
@@ -99,7 +103,8 @@ Return ONLY valid JSON matching this exact schema (no markdown fences, no extra 
       "severity": "Low | Medium | High",
       "supporting_evidence": ["verbatim phrase 1", "verbatim phrase 2"],
       "explanation": "Why these two client statements contradict or create unrealistic feasibility risk.",
-      "suggested_question": "Specific question to resolve the contradiction."
+      "suggested_question": "Specific question to resolve the contradiction.",
+      "suggested_action": "Concrete next step to align scope, architecture, or schedule with the client."
     }
   ],
   "missing_dependencies": [

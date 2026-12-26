@@ -19,6 +19,12 @@ import EvidenceHighlighter from "./EvidenceHighlighter";
 import IntelligenceSummary from "./IntelligenceSummary";
 import { getResolvedRequirementMap } from "../../utils/storage";
 
+const SEVERITY_PILL_STYLES = {
+  High: "bg-rose-50 text-rose-700 border-rose-200",
+  Medium: "bg-amber-50 text-amber-800 border-amber-200",
+  Low: "bg-blue-50 text-blue-700 border-blue-200",
+};
+
 function RequirementCard({ item, theme, resolution, hasDocuments = false, onCopyItem }) {
   const [copied, setCopied] = React.useState(false);
 
@@ -53,8 +59,9 @@ function RequirementCard({ item, theme, resolution, hasDocuments = false, onCopy
 
   const handleCopy = async () => {
     const lines = [
-      `[${item.status.toUpperCase()}] ${item.name}`,
+      `[${item.status.toUpperCase()}${item.severity ? ` · ${item.severity} Severity` : ""}] ${item.name}`,
       `Reason: ${item.explanation}`,
+      ...(item.suggested_action ? [`Suggested Action: ${item.suggested_action}`] : []),
       item.evidence
         ? `Original Evidence: "${item.evidence}"`
         : "Original Evidence: Not supplied in client request.",
@@ -115,6 +122,15 @@ function RequirementCard({ item, theme, resolution, hasDocuments = false, onCopy
               {item.category}
             </span>
           )}
+          {theme !== "Confirmed" && item.severity && (
+            <span
+              className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase ${
+                SEVERITY_PILL_STYLES[item.severity] || SEVERITY_PILL_STYLES.Medium
+              }`}
+            >
+              {item.severity} Severity
+            </span>
+          )}
           {item.source_type === "clarification" && theme === "Confirmed" && (
             <span className="inline-flex items-center gap-1 rounded-md border border-teal-200 bg-teal-50 px-2 py-0.5 text-[11px] font-semibold text-teal-800">
               <ShieldCheck className="h-3 w-3" />
@@ -155,6 +171,13 @@ function RequirementCard({ item, theme, resolution, hasDocuments = false, onCopy
           {item.explanation}
         </p>
       </div>
+
+      {theme !== "Confirmed" && item.suggested_action && !resolution && (
+        <div className="rounded-lg border border-slate-200 bg-[#F8FAFC] px-3 py-2 text-xs text-slate-700">
+          <span className="font-bold text-[#10172A]">Suggested Action: </span>
+          <span>{item.suggested_action}</span>
+        </div>
+      )}
 
       {resolution && (
         <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-900">

@@ -83,6 +83,45 @@ def _clean_brief_list(items: List[str]) -> List[str]:
     return cleaned if cleaned else ["To be confirmed."]
 
 
+_HIGH_SEVERITY_CATEGORIES = {"timeline", "budget", "scope", "security", "integrations"}
+_LOW_SEVERITY_CATEGORIES = {"responsibility"}
+
+
+def _resolve_finding_metadata(
+    item: Dict[str, Any],
+    status: str,
+    category: str,
+    questions_by_topic: Dict[str, Dict[str, Any]],
+) -> Tuple[str, str]:
+    """Resolve valid severity (High/Medium/Low) and suggested_action for Unclear/Missing findings."""
+    topic_key = str(item.get("name") or "").strip().lower()
+    linked_q = questions_by_topic.get(topic_key) or {}
+    cat_lower = (category or "scope").strip().lower()
+
+    raw_sev = str(item.get("severity") or linked_q.get("priority") or "").strip().capitalize()
+    if raw_sev in ("High", "Medium", "Low"):
+        severity = raw_sev
+    elif cat_lower in _HIGH_SEVERITY_CATEGORIES:
+        severity = "High"
+    elif cat_lower in _LOW_SEVERITY_CATEGORIES:
+        severity = "Low"
+    else:
+        severity = "Medium"
+
+    raw_action = str(item.get("suggested_action") or "").strip()
+    if raw_action:
+        return severity, raw_action
+
+    q_text = str(linked_q.get("question") or "").strip()
+    if q_text:
+        prefix = "Clarify with the client:" if status == "Unclear" else "Request from the client:"
+        return severity, f"{prefix} {q_text}"
+
+    if status == "Unclear":
+        return severity, f"Define measurable acceptance criteria for {item.get('name') or 'this expectation'} before development."
+    return severity, f"Confirm missing {cat_lower} requirements with the client before locking scope or timeline."
+
+
 def _sanitize_and_validate_payload(
     raw_data: Dict[str, Any],
     original_request: str,
@@ -99,6 +138,11 @@ def _sanitize_and_validate_payload(
     confirmed_items: List[RequirementItem] = []
     unclear_items: List[RequirementItem] = []
     missing_items: List[RequirementItem] = []
+    questions_by_topic: Dict[str, Dict[str, Any]] = {}
+    for q in raw_data.get("clarification_questions", []):
+        rel = str(q.get("related_to") or "").strip().lower()
+        if rel and rel not in questions_by_topic:
+            questions_by_topic[rel] = q
 
     for idx, item in enumerate(raw_data.get("confirmed", []), start=1):
         evidence = _find_verbatim_evidence(original_request, item.get("evidence"))
@@ -131,6 +175,8 @@ def _sanitize_and_validate_payload(
         source_type, source_document = resolve_evidence_provenance(
             evidence, manual_clean, docs_list, _find_verbatim_evidence
         )
+        cat_val = item.get("category") or "Scope"
+        sev_val, action_val = _resolve_finding_metadata(item, "Unclear", cat_val, questions_by_topic)
         unclear_items.append(
             RequirementItem(
                 id=str(item.get("id") or f"unc-{idx}"),
@@ -141,13 +187,17 @@ def _sanitize_and_validate_payload(
                     or "Mentioned in the request but lacks measurable acceptance criteria."
                 ).strip(),
                 evidence=evidence,
-                category=item.get("category") or "Scope",
+                category=cat_val,
+                severity=sev_val,  # type: ignore[arg-type]
+                suggested_action=action_val,
                 source_type=source_type,
                 source_document=source_document,
             )
         )
 
     for idx, item in enumerate(raw_data.get("missing", []), start=1):
+        cat_val = item.get("category") or "Scope"
+        sev_val, action_val = _resolve_finding_metadata(item, "Missing", cat_val, questions_by_topic)
         missing_items.append(
             RequirementItem(
                 id=str(item.get("id") or f"miss-{idx}"),
@@ -158,7 +208,9 @@ def _sanitize_and_validate_payload(
                     or "This detail was not supplied in the client request."
                 ).strip(),
                 evidence=None,
-                category=item.get("category") or "Scope",
+                category=cat_val,
+                severity=sev_val,  # type: ignore[arg-type]
+                suggested_action=action_val,
             )
         )
 
@@ -263,6 +315,14 @@ def _sanitize_and_validate_payload(
         if sev not in ("Low", "Medium", "High"):
             sev = "Medium"
         seen_conflict_titles.add(title.lower())
+        suggested_q = str(
+            item.get("suggested_question")
+            or "How should we prioritize or reconcile these conflicting requirements?"
+        ).strip()
+        suggested_act = str(
+            item.get("suggested_action")
+            or f"Pause conflicting architecture work and resolve with client: {suggested_q}"
+        ).strip()
         merged_conflicts.append(
             ConflictItem(
                 id=str(item.get("id") or f"conf-alert-{len(merged_conflicts) + idx}"),
@@ -272,10 +332,8 @@ def _sanitize_and_validate_payload(
                 explanation=str(
                     item.get("explanation") or "Potential contradiction between stated requirements."
                 ).strip(),
-                suggested_question=str(
-                    item.get("suggested_question")
-                    or "How should we prioritize or reconcile these conflicting requirements?"
-                ).strip(),
+                suggested_question=suggested_q,
+                suggested_action=suggested_act,
             )
         )
 
@@ -497,14 +555,16 @@ async def _call_openai_compatible(
 # Transparent Rule-Based NLP Fallback Analyzer
 # ---------------------------------------------------------------------------
 
-VAGUE_EXPRESSIONS: List[Tuple[str, str, str, str, str]] = [
-    # (regex_pattern, display_name, category, explanation, question)
+VAGUE_EXPRESSIONS: List[Tuple[str, str, str, str, str, str, str]] = [
+    # (regex_pattern, display_name, category, explanation, question, severity, suggested_action)
     (
         r"\bmodern\b",
         "Vague visual style ('modern')",
         "Design",
         "The term 'modern' is subjective and does not specify colour palettes, layout references, typography, or UI style.",
         "Can you share 2-3 reference websites or design examples that reflect the 'modern' look you want?",
+        "Medium",
+        "Collect 2-3 visual reference links and confirm UI style direction before creating wireframes.",
     ),
     (
         r"\b(?:simple|minimal|minimalist|clean)\b",
@@ -512,6 +572,8 @@ VAGUE_EXPRESSIONS: List[Tuple[str, str, str, str, str]] = [
         "Design",
         "Descriptions like 'simple', 'minimal', or 'clean' do not define which screens, fields, or workflows can be omitted.",
         "What does 'simple/clean' mean for the interface—are there specific sections or steps you want kept minimal?",
+        "Medium",
+        "Confirm which screens and form fields are essential for Version 1 so design stays focused.",
     ),
     (
         r"\b(?:user[- ]friendly|intuitive|easy[- ]to[- ]use)\b",
@@ -519,6 +581,8 @@ VAGUE_EXPRESSIONS: List[Tuple[str, str, str, str, str]] = [
         "Quality",
         "Usability terms lack measurable criteria such as target user persona, accessibility standards, or onboarding flow.",
         "Who are the primary users and are there specific usability or accessibility requirements (e.g., mobile-first, WCAG)?",
+        "Medium",
+        "Define target user personas and measurable usability/accessibility acceptance criteria (e.g., WCAG level or key task flows).",
     ),
     (
         r"\b(?:attractive|beautiful|sleek|stunning|awesome|cool|nice|professional)\b",
@@ -526,6 +590,8 @@ VAGUE_EXPRESSIONS: List[Tuple[str, str, str, str, str]] = [
         "Design",
         "Aesthetic adjectives vary widely by taste and require concrete brand guidelines or visual references.",
         "Do you have existing brand guidelines (logo, colours, fonts) or visual inspiration for the aesthetic style?",
+        "Low",
+        "Request brand guidelines (logo, palette, typography) or visual inspiration prior to UI design.",
     ),
     (
         r"\b(?:asap|a\.s\.a\.p\.|as soon as possible)\b",
@@ -533,6 +599,8 @@ VAGUE_EXPRESSIONS: List[Tuple[str, str, str, str, str]] = [
         "Timeline",
         "'ASAP' expresses urgency without stating a target launch date, milestone schedule, or review turnaround.",
         "What is the exact target launch date or hard deadline you are aiming for?",
+        "High",
+        "Pin down an exact target launch date and milestone sign-off schedule before estimating or starting work.",
     ),
     (
         r"\b(?:quickly|urgently|urgent|soon|immediately|right away|fast delivery)\b",
@@ -540,6 +608,26 @@ VAGUE_EXPRESSIONS: List[Tuple[str, str, str, str, str]] = [
         "Timeline",
         "Urgency words do not translate into calendar dates, sprint milestones, or delivery phases.",
         "Can you provide a specific delivery date or preferred milestone schedule?",
+        "High",
+        "Agree on calendar delivery dates and phased Version 1 vs. Phase 2 milestones.",
+    ),
+    (
+        r"\b(?:whenever|flexible\s+timeline|no\s+rush|not\s+urgent|sometime\s+(?:next|this)\s+month|around\s+next\s+month)\b",
+        "Open-ended timeline expectation",
+        "Timeline",
+        "Flexible or open-ended delivery phrasing still needs target review windows to schedule engineering capacity.",
+        "Even with a flexible schedule, what target month or milestone review cadence works best for you?",
+        "Low",
+        "Propose an estimated target delivery window and client review checkpoints for sign-off.",
+    ),
+    (
+        r"\b(?:low[- ]cost|cheap|affordable|cost[- ]effective|budget[- ]friendly|tight\s+budget|reasonable\s+price)\b",
+        "Ambiguous budget expectation",
+        "Budget",
+        "Qualitative cost terms do not establish an actual budget ceiling or acceptable engagement model.",
+        "What specific budget range or fixed-price ceiling are you targeting for Version 1?",
+        "High",
+        "Confirm a numeric budget range or phased MVP budget cap before proposing technical architecture.",
     ),
     (
         r"\b(?:fast|high[- ]performance|quick|speedy)\b",
@@ -547,6 +635,8 @@ VAGUE_EXPRESSIONS: List[Tuple[str, str, str, str, str]] = [
         "Technical",
         "Performance expectations were stated without measurable targets such as page load time or concurrent user volume.",
         "Are there expected traffic numbers, concurrent users, or page-load performance targets we should plan for?",
+        "Medium",
+        "Define quantitative performance targets (expected concurrent users, API latency, or page-load benchmarks).",
     ),
     (
         r"\b(?:scalable|robust|enterprise[- ]grade|seamless)\b",
@@ -554,6 +644,26 @@ VAGUE_EXPRESSIONS: List[Tuple[str, str, str, str, str]] = [
         "Technical",
         "Quality attributes like 'scalable' or 'robust' need concrete user volume, uptime, and growth projections.",
         "What user volume or data growth do you expect over the next 6-12 months?",
+        "Medium",
+        "Confirm expected 6-12 month traffic/data volume and uptime targets to right-size infrastructure.",
+    ),
+    (
+        r"\b(?:smart|intelligent|ai[- ]powered|next[- ]gen|cutting[- ]edge|world[- ]class|best[- ]in[- ]class)\b",
+        "Unscoped smart/AI capability claim",
+        "Technical",
+        "Buzzwords like 'smart' or 'AI-powered' lack concrete definitions of inputs, automated outputs, accuracy, and fallback behavior.",
+        "Which exact manual task should be automated or AI-assisted, and what inputs/outputs are expected?",
+        "High",
+        "Specify concrete functional inputs, expected model/automation outputs, and manual fallback rules.",
+    ),
+    (
+        r"\b(?:many|lots\s+of|several|multiple|plenty\s+of|unlimited|various)\s+(?:pages|users|features|integrations|modules|screens|products)\b",
+        "Unquantified scope volume",
+        "Scope",
+        "Open-ended volume words ('many', 'several', 'unlimited') leave deliverable boundaries undefined for estimation.",
+        "Approximately how many specific pages, modules, or user types should be scoped for Version 1?",
+        "High",
+        "Convert open-ended quantities into an explicit Version 1 count or cap for pages, integrations, and roles.",
     ),
     (
         r"\b(?:etc\.?|and more|and so on|similar features|all features|basic features)\b",
@@ -561,6 +671,8 @@ VAGUE_EXPRESSIONS: List[Tuple[str, str, str, str, str]] = [
         "Scope",
         "Open-ended phrasing leaves feature boundaries undefined and creates a high risk of scope creep.",
         "Could you list the exact features required for Version 1 so nothing is left implied by open-ended wording?",
+        "High",
+        "Replace open-ended phrasing with an explicit, itemized Version 1 feature checklist signed off by the client.",
     ),
     (
         r"\b(?:mobile[- ]friendly|responsive)\b",
@@ -568,6 +680,8 @@ VAGUE_EXPRESSIONS: List[Tuple[str, str, str, str, str]] = [
         "Design",
         "Device responsiveness was mentioned without clarifying target breakpoints, mobile browsers, or mobile-specific layouts.",
         "Which devices and screen sizes are highest priority (desktop, tablet, mobile browsers)?",
+        "Medium",
+        "Confirm priority screen sizes and target browsers for responsive QA testing.",
     ),
 ]
 
@@ -1277,7 +1391,7 @@ def run_rule_based_analysis(
 
     # 8. Detect UNCLEAR requirements (vague adjectives, urgency words, open-ended terms)
     seen_unclear_evidence = set()
-    for pattern, disp_name, category, explanation, q_text in VAGUE_EXPRESSIONS:
+    for pattern, disp_name, category, explanation, q_text, sev, action_text in VAGUE_EXPRESSIONS:
         m = re.search(pattern, text, flags=re.IGNORECASE)
         if m:
             ev = m.group(0)
@@ -1292,13 +1406,15 @@ def run_rule_based_analysis(
                     "explanation": explanation,
                     "evidence": ev,
                     "category": category,
+                    "severity": sev,
+                    "suggested_action": action_text,
                 }
             )
             questions.append(
                 {
                     "id": f"q-{len(questions) + 1}",
                     "question": q_text,
-                    "priority": "High" if category == "Timeline" or category == "Scope" else "Medium",
+                    "priority": sev,
                     "related_to": disp_name,
                     "reason": explanation,
                 }
@@ -1312,7 +1428,11 @@ def run_rule_based_analysis(
         question: str,
         priority: str = "High",
         reason: str = "",
+        severity: Optional[str] = None,
+        suggested_action: Optional[str] = None,
     ) -> None:
+        sev_val = severity if severity in ("High", "Medium", "Low") else priority
+        action_val = suggested_action or f"Request from client: {question}"
         missing.append(
             {
                 "id": f"miss-{len(missing) + 1}",
@@ -1321,6 +1441,8 @@ def run_rule_based_analysis(
                 "explanation": explanation,
                 "evidence": None,
                 "category": category,
+                "severity": sev_val,
+                "suggested_action": action_val,
             }
         )
         questions.append(
@@ -1343,6 +1465,7 @@ def run_rule_based_analysis(
             question="What is your exact target delivery date and are there interim milestones (e.g., design approval, beta, launch)?",
             priority="High",
             reason="Prevents unrealistic scheduling assumptions and establishes clear review checkpoints.",
+            suggested_action="Confirm an exact target delivery date and review milestones before locking sprint capacity.",
         )
         if has_urgency_q:
             # Keep the specific date question concise without duplicating
@@ -1356,6 +1479,7 @@ def run_rule_based_analysis(
             question="What is your target budget range for this project?",
             priority="High",
             reason="Aligns technical architecture and scope options with available resources.",
+            suggested_action="Obtain a target budget range or preferred milestone billing model before detailed scoping.",
         )
 
     # Domain-specific missing checks
@@ -1368,6 +1492,7 @@ def run_rule_based_analysis(
                 question="Which payment gateway (e.g., Stripe, Razorpay, PayPal) and payment methods/currencies should be integrated?",
                 priority="High",
                 reason="Payment provider choice affects backend webhooks, compliance, fees, and supported regions.",
+                suggested_action="Confirm preferred payment provider, supported currencies, and refund workflow.",
             )
 
     if any(k in lower for k in ["e-commerce", "ecommerce", "store", "shop", "cart", "product"]):
@@ -1378,6 +1503,7 @@ def run_rule_based_analysis(
             question="Roughly how many products/categories will you sell, and do you need inventory tracking, shipping rules, or an admin order dashboard?",
             priority="High",
             reason="Catalog complexity and admin tooling significantly change database and UI effort.",
+            suggested_action="Confirm product volume, SKU variants, shipping/tax rules, and admin order workflows.",
         )
 
     if any(k in lower for k in ["website", "portal", "landing", "portfolio", "site"]):
@@ -1389,6 +1515,7 @@ def run_rule_based_analysis(
                 question="How many pages are required and what sections should appear on each page?",
                 priority="High",
                 reason="Page count directly determines design, content, and frontend development scope.",
+                suggested_action="Agree on an explicit page count and sitemap outline before UI design.",
             )
 
     if any(k in lower for k in ["login", "auth", "sign in", "signup", "account", "user"]):
@@ -1400,6 +1527,7 @@ def run_rule_based_analysis(
                 question="Which user roles need login access (e.g., Admin, Staff, Customer/Student), and what login method do you prefer (email/password, Google OAuth, OTP)?",
                 priority="High",
                 reason="Role-based permissions affect every protected screen and API endpoint.",
+                suggested_action="Document user roles, permission boundaries, and login method before backend API design.",
             )
 
     if any(k in lower for k in ["attendance", "management system", "crm", "erp", "tracking"]):
@@ -1410,6 +1538,7 @@ def run_rule_based_analysis(
             question="What specific reports, notifications, or export formats (CSV/PDF) do users need from the system?",
             priority="Medium",
             reason="Clarifies daily operational workflows before database schema design.",
+            suggested_action="Confirm core operational rules, reporting needs, and export formats (CSV/PDF).",
         )
 
     if any(k in lower for k in ["dashboard", "analytics", "charts", "metrics", "reports"]):
@@ -1420,6 +1549,7 @@ def run_rule_based_analysis(
             question="Which key metrics, charts, and date/status filters should be visible on the dashboard?",
             priority="Medium",
             reason="Avoids building generic charts that miss real decision-making needs.",
+            suggested_action="List exact dashboard KPIs, filter controls, and chart views with the client.",
         )
 
     if any(k in lower for k in ["gallery", "portfolio", "photo", "photographer", "video", "media"]):
@@ -1430,6 +1560,7 @@ def run_rule_based_analysis(
             question="How many images or albums will the gallery showcase initially, and do you need an admin interface to upload new photos yourself?",
             priority="High",
             reason="Determines whether a static gallery suffices or a CMS/storage pipeline is needed.",
+            suggested_action="Confirm initial media count and whether self-serve CMS uploads are required.",
         )
 
     if any(k in lower for k in ["contact form", "form", "inquiry", "booking"]):
@@ -1440,6 +1571,60 @@ def run_rule_based_analysis(
             question="Which fields should the contact form collect, and where should submissions be sent (email address, CRM, or database)?",
             priority="Medium",
             reason="Ensures form submissions reach the client reliably without spam.",
+            suggested_action="Collect required form fields, destination email/CRM, and anti-spam preferences.",
+        )
+
+    if re.search(r"\b(?:third[- ]party|webhook|external\s+api|api\s+integration|sync)\b", lower) and not any(
+        k in lower for k in ["stripe", "razorpay", "paypal", "twilio", "sendgrid", "shopify", "oauth", "rest api docs", "swagger"]
+    ):
+        add_missing(
+            name="Third-Party API & Integration Specifications",
+            category="Integrations",
+            explanation="External APIs, webhooks, or data syncing were referenced without naming specific providers, authentication keys, or documentation.",
+            question="Which third-party APIs or external systems must be integrated, and do you have API docs and sandbox credentials?",
+            priority="High",
+            reason="Third-party API quirks, rate limits, and auth flows directly govern backend integration risk.",
+            suggested_action="Request exact third-party service names, API documentation, and sandbox credentials.",
+        )
+
+    if re.search(r"\b(?:patient|medical|clinic|health|healthcare|finance|banking|legal|personal\s+data|kyc)\b", lower) and not re.search(
+        r"\b(?:gdpr|hipaa|pci[- ]dss|soc\s*2|ccpa|encryption|privacy\s+policy|compliance)\b", lower
+    ):
+        add_missing(
+            name="Security, Privacy & Compliance Requirements",
+            category="Security",
+            explanation="Sensitive domain data (healthcare, finance, legal, or personal records) appears involved without specifying regulatory compliance or encryption rules.",
+            question="Are there specific regulatory or data-privacy standards required (e.g., HIPAA, GDPR, PCI-DSS, encryption, audit logging)?",
+            priority="High",
+            reason="Compliance rules determine hosting region, data retention, encryption, and audit controls.",
+            suggested_action="Confirm applicable compliance standards (GDPR/HIPAA/PCI) and data handling policies before architecture lock.",
+        )
+
+    if re.search(r"\b(?:notifications?|alerts?|reminders?|messaging)\b", lower) and not re.search(
+        r"\b(?:email|sms|push|in[- ]app|whatsapp|slack)\b", lower
+    ):
+        add_missing(
+            name="Notification Channels & Trigger Rules",
+            category="Integrations",
+            explanation="Alerts or reminders were requested without specifying delivery channels (email, SMS, push, in-app) or trigger timing.",
+            question="Which notification channels (email, SMS, in-app, push) should be used and what events trigger each alert?",
+            priority="Medium",
+            reason="SMS and push gateways add external account setup and per-message cost considerations.",
+            suggested_action="Specify notification channels (email, SMS, push, in-app) and event triggers.",
+        )
+
+    if not audience_phrase and not re.search(
+        r"\b(?:customer|user|student|teacher|patient|doctor|photographer|admin|staff|client|member|buyer|seller|employee|vendor|merchant|guest|visitor)\b",
+        lower,
+    ):
+        add_missing(
+            name="Target Audience & User Personas",
+            category="Scope",
+            explanation="No explicit target users, buyer persona, or customer segment was identified in the request.",
+            question="Who are the primary users/customers of this product and what distinct user roles are needed?",
+            priority="Medium",
+            reason="Target personas shape UX complexity, onboarding, and access permissions.",
+            suggested_action="Confirm primary user groups and distinct permission roles.",
         )
 
     if not confirmed_tech:
@@ -1450,6 +1635,7 @@ def run_rule_based_analysis(
             question="Do you have any preferred technologies/platforms, and do you already own a domain name and hosting account?",
             priority="Medium",
             reason="Clarifies infrastructure ownership and deployment constraints early.",
+            suggested_action="Confirm preferred stack constraints, domain ownership, and target hosting environment.",
         )
 
     if not any(k in lower for k in ["brand", "logo", "color", "colour", "figma", "design system", "theme"]):
@@ -1460,6 +1646,7 @@ def run_rule_based_analysis(
             question="Do you have an existing logo, brand colours, or reference websites you'd like the design to align with?",
             priority="Medium",
             reason="Reduces visual revision cycles during UI design.",
+            suggested_action="Request logo files, brand colours/fonts, or reference links prior to UI mockups.",
         )
 
     if not responsibilities_list:
@@ -1470,6 +1657,7 @@ def run_rule_based_analysis(
             question="Will you supply the written copy, images, and third-party accounts (hosting, payment gateway), or should we handle those?",
             priority="Low",
             reason="Prevents launch delays caused by waiting on client-provided assets.",
+            suggested_action="Assign clear ownership for copywriting, imagery, legal pages, and third-party accounts.",
         )
 
     # 10. Assemble Project Brief strictly from Confirmed items ONLY
