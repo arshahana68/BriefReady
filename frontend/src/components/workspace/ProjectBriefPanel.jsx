@@ -69,14 +69,16 @@ export default function ProjectBriefPanel({
   };
 
   const handleSave = () => {
+    const funcReqsList = Array.isArray(draft.functional_requirements)
+      ? draft.functional_requirements
+      : textToList(draft.functional_requirements);
     const sanitized = {
       project_overview: draft.project_overview.trim() || "To be confirmed.",
       project_objectives: Array.isArray(draft.project_objectives)
         ? draft.project_objectives
         : textToList(draft.project_objectives),
-      confirmed_features: Array.isArray(draft.confirmed_features)
-        ? draft.confirmed_features
-        : textToList(draft.confirmed_features),
+      functional_requirements: funcReqsList,
+      confirmed_features: funcReqsList,
       deliverables: Array.isArray(draft.deliverables)
         ? draft.deliverables
         : textToList(draft.deliverables),
@@ -86,6 +88,9 @@ export default function ProjectBriefPanel({
       constraints: Array.isArray(draft.constraints)
         ? draft.constraints
         : textToList(draft.constraints),
+      priorities: Array.isArray(draft.priorities)
+        ? draft.priorities
+        : textToList(draft.priorities),
       timeline: draft.timeline.trim() || "To be confirmed.",
       responsibilities: Array.isArray(draft.responsibilities)
         ? draft.responsibilities
@@ -108,10 +113,13 @@ export default function ProjectBriefPanel({
     setDraft({
       ...brief,
       project_objectives: listToText(brief.project_objectives),
-      confirmed_features: listToText(brief.confirmed_features),
+      functional_requirements: listToText(
+        brief.functional_requirements || brief.confirmed_features
+      ),
       deliverables: listToText(brief.deliverables),
       technical_requirements: listToText(brief.technical_requirements),
       constraints: listToText(brief.constraints),
+      priorities: listToText(brief.priorities),
       responsibilities: listToText(brief.responsibilities),
     });
     setIsEditing(true);
@@ -225,10 +233,11 @@ export default function ProjectBriefPanel({
 
           {[
             { key: "project_objectives", label: "Project Objectives (one per line)" },
-            { key: "confirmed_features", label: "Confirmed Features (one per line)" },
+            { key: "functional_requirements", label: "Functional Requirements (one per line)" },
             { key: "deliverables", label: "Deliverables (one per line)" },
-            { key: "technical_requirements", label: "Technical Requirements (one per line)" },
             { key: "constraints", label: "Constraints (one per line)" },
+            { key: "priorities", label: "Priorities (one per line)" },
+            { key: "technical_requirements", label: "Technical Requirements (one per line)" },
             { key: "responsibilities", label: "Responsibilities (one per line)" },
           ].map((field) => (
             <div key={field.key}>
@@ -286,9 +295,11 @@ export default function ProjectBriefPanel({
 
           <div className="rounded-xl border border-slate-200/80 bg-[#F8FAFC] p-4">
             <div className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
-              Confirmed Features
+              Functional Requirements
             </div>
-            <BriefSectionList items={brief.confirmed_features} />
+            <BriefSectionList
+              items={brief.functional_requirements || brief.confirmed_features}
+            />
           </div>
 
           <div className="rounded-xl border border-slate-200/80 bg-[#F8FAFC] p-4">
@@ -300,16 +311,23 @@ export default function ProjectBriefPanel({
 
           <div className="rounded-xl border border-slate-200/80 bg-[#F8FAFC] p-4">
             <div className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
-              Technical Requirements
+              Constraints
             </div>
-            <BriefSectionList items={brief.technical_requirements} />
+            <BriefSectionList items={brief.constraints} />
           </div>
 
           <div className="rounded-xl border border-slate-200/80 bg-[#F8FAFC] p-4">
             <div className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
-              Constraints
+              Priorities
             </div>
-            <BriefSectionList items={brief.constraints} />
+            <BriefSectionList items={brief.priorities} />
+          </div>
+
+          <div className="rounded-xl border border-slate-200/80 bg-[#F8FAFC] p-4">
+            <div className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
+              Technical Requirements
+            </div>
+            <BriefSectionList items={brief.technical_requirements} />
           </div>
 
           <div className="rounded-xl border border-slate-200/80 bg-[#F8FAFC] p-4">

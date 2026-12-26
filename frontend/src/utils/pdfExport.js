@@ -289,10 +289,11 @@ export function buildBriefPdfDocument(entry, options = {}) {
     [
       ["Project Overview", brief.project_overview || "To be confirmed."],
       ["Project Objectives", fmtList(brief.project_objectives)],
-      ["Confirmed Features", fmtList(brief.confirmed_features)],
+      ["Functional Requirements", fmtList(brief.functional_requirements || brief.confirmed_features)],
       ["Deliverables", fmtList(brief.deliverables)],
       ["Technical Requirements", fmtList(brief.technical_requirements)],
       ["Constraints (Budget / Limits)", fmtList(brief.constraints)],
+      ["Priorities", fmtList(brief.priorities)],
       ["Timeline", brief.timeline || "To be confirmed."],
       ["Responsibilities", fmtList(brief.responsibilities)],
     ],

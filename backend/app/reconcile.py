@@ -226,10 +226,14 @@ def reconcile_analysis_with_answers(
 
     brief = baseline.project_brief.model_copy(deep=True)
     brief.project_objectives = list(brief.project_objectives)
+    brief.functional_requirements = list(
+        getattr(brief, "functional_requirements", None) or brief.confirmed_features
+    )
     brief.confirmed_features = list(brief.confirmed_features)
     brief.deliverables = list(brief.deliverables)
     brief.technical_requirements = list(brief.technical_requirements)
     brief.constraints = list(brief.constraints)
+    brief.priorities = list(getattr(brief, "priorities", None) or ["To be confirmed."])
     brief.responsibilities = list(brief.responsibilities)
 
     deliverables_list: List[DeliverableItem] = [
@@ -323,7 +327,9 @@ def reconcile_analysis_with_answers(
         elif category == "Responsibility":
             _append_unique(brief.responsibilities, f"{answered_by} Q&A: {ans_text}")
         elif category == "Design":
-            _append_unique(brief.confirmed_features, f"Design & UI preferences ({answered_by} Q&A): {ans_text}")
+            design_entry = f"Design & UI preferences ({answered_by} Q&A): {ans_text}"
+            _append_unique(brief.confirmed_features, design_entry)
+            _append_unique(brief.functional_requirements, design_entry)
             _append_unique(brief.project_objectives, f"Align UI/UX design with client reference ({ans_text}).")
             if any(k in ans_text.lower() for k in ("client will", "we will provide", "we have logo", "existing logo", "brand kit")):
                 _append_unique(brief.responsibilities, f"Brand/design assets ({answered_by} Q&A): {ans_text}")
@@ -331,7 +337,9 @@ def reconcile_analysis_with_answers(
             _append_unique(brief.technical_requirements, f"{topic} ({answered_by} Q&A): {ans_text}")
         elif topic.lower().startswith("payment") or "payment gateway" in topic.lower():
             _append_unique(brief.technical_requirements, f"Payment integration ({answered_by} Q&A): {ans_text}")
-            _append_unique(brief.confirmed_features, f"Supported payment gateway & methods: {ans_text}")
+            pay_feat = f"Supported payment gateway & methods: {ans_text}"
+            _append_unique(brief.confirmed_features, pay_feat)
+            _append_unique(brief.functional_requirements, pay_feat)
             if not any(d.title.lower().startswith("payment gateway") for d in deliverables_list):
                 deliverables_list.append(
                     DeliverableItem(
@@ -344,13 +352,19 @@ def reconcile_analysis_with_answers(
                     )
                 )
         elif category == "Security":
-            _append_unique(brief.confirmed_features, f"Access control & roles ({answered_by} Q&A): {ans_text}")
+            sec_feat = f"Access control & roles ({answered_by} Q&A): {ans_text}"
+            _append_unique(brief.confirmed_features, sec_feat)
+            _append_unique(brief.functional_requirements, sec_feat)
             _append_unique(brief.technical_requirements, f"Authentication setup ({answered_by} Q&A): {ans_text}")
         elif "form" in topic.lower():
-            _append_unique(brief.confirmed_features, f"Form requirements ({answered_by} Q&A): {ans_text}")
+            form_feat = f"Form requirements ({answered_by} Q&A): {ans_text}"
+            _append_unique(brief.confirmed_features, form_feat)
+            _append_unique(brief.functional_requirements, form_feat)
             _append_unique(brief.technical_requirements, f"Submission routing ({answered_by} Q&A): {ans_text}")
         else:
-            _append_unique(brief.confirmed_features, f"{topic} ({answered_by} Q&A): {ans_text}")
+            misc_feat = f"{topic} ({answered_by} Q&A): {ans_text}"
+            _append_unique(brief.confirmed_features, misc_feat)
+            _append_unique(brief.functional_requirements, misc_feat)
             if any(k in topic.lower() for k in ("page", "sitemap", "catalog", "dashboard", "report", "gallery", "media")):
                 _append_unique(brief.deliverables, f"{topic}: {ans_text}")
                 deliverables_list.append(
@@ -363,6 +377,9 @@ def reconcile_analysis_with_answers(
                         source_document=f"Client Q&A ({answered_by})",
                     )
                 )
+
+        if re.search(r"\b(?:phase\s*[12]|mvp|must[- ]have|priority|nice[- ]to[- ]have)\b", ans_text, re.I):
+            _append_unique(brief.priorities, f"{topic} ({answered_by} Q&A): {ans_text}")
 
         # Also check if an answer explicitly specifies user personas/roles to ensure Target Audience updates cleanly
         if re.search(r"\b(?:admin|staff|student|teacher|customer|buyer|seller|photographer|patient|doctor|vendor|merchant|user\s+roles?)\b", ans_text, re.I):

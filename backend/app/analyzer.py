@@ -167,16 +167,26 @@ def _sanitize_and_validate_payload(
     overview_val = (
         str(brief_raw.get("project_overview") or "").strip() or "To be confirmed."
     )
+    raw_func = brief_raw.get("functional_requirements") or brief_raw.get("confirmed_features") or []
+    raw_feat = brief_raw.get("confirmed_features") or brief_raw.get("functional_requirements") or []
+    func_reqs_clean = _clean_brief_list(raw_func)
+    conf_feat_clean = _clean_brief_list(raw_feat)
+    if func_reqs_clean == ["To be confirmed."] and conf_feat_clean != ["To be confirmed."]:
+        func_reqs_clean = list(conf_feat_clean)
+    elif conf_feat_clean == ["To be confirmed."] and func_reqs_clean != ["To be confirmed."]:
+        conf_feat_clean = list(func_reqs_clean)
 
     project_brief = ProjectBrief(
         project_overview=overview_val,
         project_objectives=_clean_brief_list(brief_raw.get("project_objectives") or []),
-        confirmed_features=_clean_brief_list(brief_raw.get("confirmed_features") or []),
+        functional_requirements=func_reqs_clean,
+        confirmed_features=conf_feat_clean,
         deliverables=_clean_brief_list(brief_raw.get("deliverables") or []),
         technical_requirements=_clean_brief_list(
             brief_raw.get("technical_requirements") or []
         ),
         constraints=_clean_brief_list(brief_raw.get("constraints") or []),
+        priorities=_clean_brief_list(brief_raw.get("priorities") or []),
         timeline=timeline_val,
         responsibilities=_clean_brief_list(brief_raw.get("responsibilities") or []),
     )
@@ -1091,6 +1101,63 @@ def run_rule_based_analysis(
                 }
             )
 
+    # 3c. Extract functional capability sentences ("Users can ...", "Admins should be able to ...")
+    functional_cap_pattern = re.compile(
+        r"\b(?:users?|customers?|clients?|students?|teachers?|admins?|administrators?|staff|members?|visitors?|patients?|vendors?)"
+        r"\s+(?:can|could|should|must|will|need\s+to)\s+(?:be\s+able\s+to\s+)?"
+        r"([^.!?\n;]{4,85})",
+        flags=re.IGNORECASE,
+    )
+    for cap_match in functional_cap_pattern.finditer(text):
+        cap_full = cap_match.group(0).strip(" .,:;-")
+        cap_action = cap_match.group(1).strip(" .,:;-")
+        cap_action = _clean_temporal_tail(cap_action)
+        if not cap_action or len(cap_action) < 4:
+            continue
+        if re.search(r"^(?:be\s+confirmed|provide|supply)\b", cap_action, flags=re.IGNORECASE):
+            continue
+        title = _title_case_phrase(cap_full)
+        if title.lower() in seen_confirmed_names:
+            continue
+        add_confirmed(
+            name=title,
+            evidence=cap_full,
+            explanation=f"Explicit functional requirement stated by the client ('{cap_full}').",
+            category="Feature",
+        )
+        if title not in extracted_features:
+            extracted_features.append(title)
+
+    # 3d. Extract explicit Deliverables clause ("Deliverables: ...")
+    explicit_deliv_match = re.finditer(
+        r"\bdeliverables?\s*[:\-]\s*([^\n.;]+)",
+        text,
+        flags=re.IGNORECASE,
+    )
+    for dm in explicit_deliv_match:
+        for raw_d in _split_feature_clauses(dm.group(1)):
+            clean_d = _strip_vague_modifiers(raw_d) or raw_d
+            if len(clean_d) < 3:
+                continue
+            d_title = _title_case_phrase(clean_d)
+            ev_d = raw_d if _find_verbatim_evidence(text, raw_d) else clean_d
+            if d_title.lower() not in seen_confirmed_names:
+                add_confirmed(
+                    name=d_title,
+                    evidence=ev_d,
+                    explanation=f"Explicitly listed under deliverables ('{ev_d}').",
+                    category="Deliverable",
+                )
+            if not any(d["title"].lower() == d_title.lower() for d in deliverables):
+                deliverables.append(
+                    {
+                        "id": f"del-{len(deliverables) + 1}",
+                        "title": d_title,
+                        "completed": False,
+                        "evidence": _find_verbatim_evidence(text, ev_d),
+                    }
+                )
+
     # 4. Extract explicit technical stack mentions
     confirmed_tech: List[str] = []
     for pattern, label in TECH_PATTERNS:
@@ -1123,7 +1190,7 @@ def run_rule_based_analysis(
             category="Timeline",
         )
 
-    # 6. Extract explicit budget / cost constraints
+    # 6. Extract explicit budget, compliance, and scope constraints
     constraints_list: List[str] = []
     budget_match = re.search(
         r"(?:budget\s*(?:is|of|:)?\s*)?(?:[$₹€£]\s*\d[\d,]*(?:\.\d+)?(?:\s*[kKmM])?|\b(?:USD|INR|EUR|GBP|Rs\.?)\s*\d[\d,]*(?:\s*[kKmM])?)",
@@ -1139,6 +1206,38 @@ def run_rule_based_analysis(
             explanation="The client explicitly stated a budget figure.",
             category="Constraint",
         )
+
+    compliance_match = re.findall(
+        r"\b(?:GDPR|HIPAA|PCI[- ]DSS|WCAG(?:\s+2\.[012])?|SOC\s*2|CCPA)\b",
+        text,
+        flags=re.IGNORECASE,
+    )
+    seen_compliance = set()
+    for comp in compliance_match:
+        norm_c = comp.strip().upper()
+        if norm_c not in seen_compliance:
+            seen_compliance.add(norm_c)
+            constraints_list.append(f"Compliance requirement: {comp.strip()}")
+            add_confirmed(
+                name=f"Compliance Constraint ({comp.strip()})",
+                evidence=comp.strip(),
+                explanation=f"The client explicitly specified compliance with {comp.strip()}.",
+                category="Constraint",
+            )
+
+    cap_constraint_patterns = [
+        r"\b(?:must|should|has\s+to)\s+(?:run|work|use|support|deploy)\s+(?:on\s+|with\s+)?([^.!?\n;]{4,65})",
+        r"\b(?:max(?:imum)?|up\s+to|no\s+more\s+than|at\s+most|under|within)\s+\d+\s+(?:pages?|users?|mb|seconds?|sec|ms)\b",
+        r"\bconstraints?\s*[:\-]\s*([^\n.;]+)",
+    ]
+    for cp in cap_constraint_patterns:
+        for cm in re.finditer(cp, text, flags=re.IGNORECASE):
+            c_span = (cm.group(1) if cm.lastindex else cm.group(0)).strip(" .,:;-")
+            if not c_span or len(c_span) < 4:
+                continue
+            formatted_c = f"Constraint: {_title_case_phrase(c_span)}"
+            if formatted_c.lower() not in {x.lower() for x in constraints_list}:
+                constraints_list.append(formatted_c)
 
     # 7. Extract explicit client/team responsibilities
     responsibilities_list: List[str] = []
@@ -1407,10 +1506,31 @@ def run_rule_based_analysis(
         project_overview += " All unspecified scope, design, and timeline details remain to be confirmed."
 
     objectives = []
+    # Extract explicit client goals/objectives stated directly in the request
+    goal_patterns = [
+        r"\b(?:objective|goal|aim|purpose)\s*(?:is|are|:)\s*([^\n.!?]+)",
+        r"\b(?:in\s+order\s+to|so\s+that|designed\s+to|aimed\s+at)\s+([^\n.!?,;]{6,95})",
+    ]
+    seen_obj_lower = set()
+    for gp in goal_patterns:
+        for gm in re.finditer(gp, text, flags=re.IGNORECASE):
+            raw_obj = gm.group(1).strip(" .,:;-")
+            if len(raw_obj) >= 6:
+                formatted_obj = _title_case_phrase(raw_obj) + "."
+                if formatted_obj.lower() not in seen_obj_lower:
+                    seen_obj_lower.add(formatted_obj.lower())
+                    objectives.append(formatted_obj)
+
     if core_product_name:
-        objectives.append(f"Deliver the requested {core_product_name.lower()} based on confirmed scope.")
+        core_obj = f"Deliver the requested {core_product_name.lower()} based on confirmed scope."
+        if core_obj.lower() not in seen_obj_lower:
+            seen_obj_lower.add(core_obj.lower())
+            objectives.append(core_obj)
     for feat in extracted_features:
-        objectives.append(f"Implement {feat.lower()} as explicitly requested by the client.")
+        feat_obj = f"Implement {feat.lower()} as explicitly requested by the client."
+        if feat_obj.lower() not in seen_obj_lower:
+            seen_obj_lower.add(feat_obj.lower())
+            objectives.append(feat_obj)
     if not objectives:
         objectives = ["To be confirmed."]
 
@@ -1419,6 +1539,42 @@ def run_rule_based_analysis(
     )
     brief_deliverables = [d["title"] for d in deliverables] if deliverables else ["To be confirmed."]
 
+    # 11. Extract explicit client priorities (Must-Have / Phase 1 vs. Phase 2 / urgency)
+    priorities_list: List[str] = []
+    seen_prio_lower = set()
+
+    def _add_priority(entry: str) -> None:
+        cleaned_p = entry.strip()
+        if cleaned_p and cleaned_p.lower() not in seen_prio_lower:
+            seen_prio_lower.add(cleaned_p.lower())
+            priorities_list.append(cleaned_p)
+
+    high_prio_patterns = [
+        r"\b(?:top\s+priority|highest\s+priority|priority\s*(?:is|1|high)?|must[- ]have|essential|critical|phase\s*1|v1|mvp)\s*[:\-]?\s*([^\n.!?;]{4,90})",
+        r"\bfocus\s+first\s+on\s+([^\n.!?;]{4,90})",
+    ]
+    for hp in high_prio_patterns:
+        for hm in re.finditer(hp, text, flags=re.IGNORECASE):
+            val = hm.group(1).strip(" .,:;-")
+            if val and not re.match(r"^(?:is|are|to|be)$", val, flags=re.IGNORECASE):
+                _add_priority(f"High Priority / Phase 1 (stated): {_title_case_phrase(val)}")
+
+    low_prio_patterns = [
+        r"\b(?:nice[- ]to[- ]have|optional|secondary|phase\s*2|v2|later\s+phase)\s*[:\-]?\s*([^\n.!?;]{4,90})",
+    ]
+    for lp in low_prio_patterns:
+        for lm in re.finditer(lp, text, flags=re.IGNORECASE):
+            val = lm.group(1).strip(" .,:;-")
+            if val:
+                _add_priority(f"Secondary / Phase 2 (stated): {_title_case_phrase(val)}")
+
+    if not priorities_list:
+        for u_item in unclear:
+            if (u_item.get("category") or "").lower() == "timeline" and u_item.get("evidence"):
+                _add_priority(
+                    f"Urgency stated ('{u_item['evidence']}') — exact launch schedule and feature priority ranking to be confirmed."
+                )
+
     raw_payload = {
         "confirmed": confirmed,
         "unclear": unclear,
@@ -1426,10 +1582,12 @@ def run_rule_based_analysis(
         "project_brief": {
             "project_overview": project_overview,
             "project_objectives": objectives,
+            "functional_requirements": brief_features,
             "confirmed_features": brief_features,
             "deliverables": brief_deliverables,
             "technical_requirements": confirmed_tech if confirmed_tech else ["To be confirmed."],
             "constraints": constraints_list if constraints_list else ["To be confirmed."],
+            "priorities": priorities_list if priorities_list else ["To be confirmed."],
             "timeline": timeline_str,
             "responsibilities": responsibilities_list if responsibilities_list else ["To be confirmed."],
         },

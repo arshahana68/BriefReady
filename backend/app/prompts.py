@@ -6,7 +6,16 @@ CORE PRINCIPLE — NEVER CONVERT ASSUMPTIONS INTO CONFIRMED FACTS:
 - Preserve the client's exact wording whenever possible.
 - For EVERY Confirmed and Unclear item, provide "evidence" which MUST be an exact verbatim substring copied from the original client request. Do NOT fabricate, paraphrase, or modify quotes.
 - For Missing items, set "evidence" to null and clearly explain that the detail was not supplied in the request.
-- In "project_brief", ONLY include confirmed facts. For any section or field where information is not explicitly confirmed (e.g., technical requirements, constraints, timeline, responsibilities), use the exact string "To be confirmed." (or ["To be confirmed."] for list fields).
+- In "project_brief", ONLY include confirmed facts derived directly from the client input:
+  * "project_overview": factual summary of what is requested.
+  * "project_objectives": explicit business goals or project objectives stated by the client (e.g., "Allow students to track attendance", "Sell ceramic artwork online").
+  * "functional_requirements": clear, actionable functional behaviors or capabilities requested by the client (e.g., "User login authentication", "Stripe payment checkout").
+  * "confirmed_features": concise feature list aligned with confirmed items.
+  * "deliverables": concrete output deliverables explicitly requested (e.g., "E-commerce website", "Mobile app", "Figma UI prototype"). Never invent unconfirmed deliverables.
+  * "technical_requirements": explicitly stated tech stack, frameworks, databases, or third-party integrations.
+  * "constraints": explicitly stated budget limits, fixed deadlines, technical/platform restrictions, compliance standards (GDPR/HIPAA/WCAG), or numeric limits.
+  * "priorities": explicitly stated priority rankings, MVP / Phase 1 vs. Phase 2 / nice-to-have distinctions, or explicit urgency phrasing flagged as needing scope ranking confirmation.
+  * For any section or field where information is not explicitly confirmed, use the exact string "To be confirmed." (or ["To be confirmed."] for list fields).
 - In "deliverables", ONLY include concrete deliverables explicitly requested by the client. Never invent unconfirmed deliverables (like SEO, hosting, or admin panels unless explicitly asked for).
 - In "clarification_questions", generate concise, practical, client-ready questions derived directly from the Unclear and Missing items, ordered by priority ("High", "Medium", "Low").
 
@@ -56,11 +65,13 @@ Return ONLY valid JSON matching this exact schema (no markdown fences, no extra 
   ],
   "project_brief": {
     "project_overview": "Concise factual overview using only confirmed information.",
-    "project_objectives": ["Confirmed objective or To be confirmed."],
+    "project_objectives": ["Confirmed business/project objective or To be confirmed."],
+    "functional_requirements": ["Confirmed functional requirement or To be confirmed."],
     "confirmed_features": ["Confirmed feature or To be confirmed."],
     "deliverables": ["Confirmed deliverable or To be confirmed."],
     "technical_requirements": ["Explicitly stated tech stack/requirements or To be confirmed."],
-    "constraints": ["Explicitly stated constraints/budget or To be confirmed."],
+    "constraints": ["Explicitly stated constraints/budget/limits or To be confirmed."],
+    "priorities": ["Explicitly stated priority / MVP vs Phase 2 ranking or To be confirmed."],
     "timeline": "Explicit deadline if stated, otherwise 'To be confirmed.'",
     "responsibilities": ["Explicitly stated client/team responsibilities or To be confirmed."]
   },

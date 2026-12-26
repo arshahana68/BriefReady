@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { findEvidenceSpans } from "../src/utils/evidence.js";
+import { formatBriefAsText } from "../src/utils/clipboard.js";
 import {
   STORAGE_KEY,
   STORAGE_VERSION,
@@ -131,7 +132,11 @@ function createMemoryStorage(initial = {}) {
       ],
       unclear: [],
       missing: [],
-      project_brief: { project_overview: "Initial overview A" },
+      project_brief: {
+        project_overview: "Initial overview A",
+        confirmed_features: ["Product catalog", "Stripe checkout"],
+        priorities: ["High Priority / Phase 1 (stated): Stripe checkout"],
+      },
       deliverables: [{ id: "d1", title: "Storefront", completed: false }],
       clarification_questions: [
         { id: "q1", question: "Which gateway?", priority: "High", related_to: "Payments", reason: "Needed", answer: "Stripe" },
@@ -246,5 +251,22 @@ function createMemoryStorage(initial = {}) {
   assert.equal(restoredA.result.confirmed[1].source_type, "document");
   assert.equal(restoredA.result.confirmed[1].source_document, "scope.pdf");
   assert.equal(restoredA.result.confirmed[2].source_type, "clarification");
+  assert.deepEqual(restoredA.result.project_brief.functional_requirements, [
+    "Product catalog",
+    "Stripe checkout",
+  ]);
+  assert.deepEqual(restoredA.result.project_brief.confirmed_features, [
+    "Product catalog",
+    "Stripe checkout",
+  ]);
+  assert.deepEqual(restoredA.result.project_brief.priorities, [
+    "High Priority / Phase 1 (stated): Stripe checkout",
+  ]);
+
+  const briefText = formatBriefAsText(restoredA.result.project_brief);
+  assert.ok(briefText.includes("3. FUNCTIONAL REQUIREMENTS"));
+  assert.ok(briefText.includes("- Product catalog"));
+  assert.ok(briefText.includes("7. PRIORITIES"));
+  assert.ok(briefText.includes("- High Priority / Phase 1 (stated): Stripe checkout"));
   console.log("[PASS] Versioned localStorage round-trip and analysisId isolation verified");
 }

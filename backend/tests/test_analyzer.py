@@ -15,6 +15,7 @@ from app.analyzer import (
     analyze_scope_creep,
     generate_negotiation_message,
     _find_verbatim_evidence,
+    _sanitize_and_validate_payload,
 )
 from app.documents import (
     DocumentExtractionError,
@@ -1040,6 +1041,76 @@ def test_clarification_sync_and_brief_reconciliation() -> None:
                 os.environ["BRIEFREADY_PROJECTS_FILE"] = prev_env
 
 
+def test_improved_project_brief_extraction() -> None:
+    rich_prompt = (
+        "Build a B2B SaaS onboarding portal with React and PostgreSQL. "
+        "The objective is to reduce manual customer setup time. "
+        "Clients can upload onboarding documents and track approval status. "
+        "Deliverables: responsive web portal, admin dashboard, and deployment guide. "
+        "Must comply with GDPR, stay under a $8,000 budget, and support up to 500 users. "
+        "Launch by September 10, 2026. "
+        "High priority: role-based access control. Phase 2: analytics exports."
+    )
+    resp = asyncio.run(analyze_project_request(rich_prompt))
+    brief = resp.project_brief
+
+    assert any("reduce manual customer setup time" in obj.lower() for obj in brief.project_objectives)
+    assert len(brief.functional_requirements) >= 2
+    assert brief.functional_requirements == brief.confirmed_features
+    assert any("upload onboarding documents" in req.lower() or "role-based access control" in req.lower() for req in brief.functional_requirements)
+    assert any("deployment guide" in d.lower() or "admin dashboard" in d.lower() for d in brief.deliverables)
+    assert any("gdpr" in c.lower() for c in brief.constraints)
+    assert any("8,000" in c for c in brief.constraints)
+    assert any("500 users" in c.lower() for c in brief.constraints)
+    assert any("High Priority / Phase 1" in p for p in brief.priorities)
+    assert any("Secondary / Phase 2" in p for p in brief.priorities)
+    assert "September 10, 2026" in brief.timeline
+
+    # Verify vague/unprioritized prompt never invents priorities
+    plain_prompt = "Create a student management system with login, attendance tracking and a dashboard."
+    resp_plain = asyncio.run(analyze_project_request(plain_prompt))
+    assert resp_plain.project_brief.priorities == ["To be confirmed."]
+    assert resp_plain.project_brief.functional_requirements == resp_plain.project_brief.confirmed_features
+
+    # Verify ASAP urgency triggers factual non-inventive priority note
+    asap_prompt = "Build a modern e-commerce website with payment functionality. Complete it ASAP."
+    resp_asap = asyncio.run(analyze_project_request(asap_prompt))
+    assert any("ASAP" in p and "to be confirmed" in p.lower() for p in resp_asap.project_brief.priorities)
+
+    # Verify LLM payload sanitization syncs functional_requirements, confirmed_features, and priorities
+    mock_payload = {
+        "confirmed": [
+            {"id": "c1", "name": "Web Portal", "status": "Confirmed", "explanation": "Stated", "evidence": "web portal"}
+        ],
+        "unclear": [],
+        "missing": [],
+        "project_brief": {
+            "project_overview": "Build a web portal.",
+            "project_objectives": ["Streamline customer onboarding"],
+            "functional_requirements": ["User login", "Document upload"],
+            "deliverables": ["Web portal"],
+            "technical_requirements": ["React"],
+            "constraints": ["GDPR compliance"],
+            "priorities": ["High Priority: User login"],
+            "timeline": "September 10, 2026",
+            "responsibilities": ["To be confirmed."],
+        },
+        "deliverables": [{"id": "d1", "title": "Web portal", "completed": False}],
+        "clarification_questions": [],
+    }
+    validated = _sanitize_and_validate_payload(
+        mock_payload,
+        "Build a web portal with React, GDPR compliance, User login and Document upload by September 10, 2026.",
+        "llm",
+        "gemini-2.5-flash",
+    )
+    assert validated.project_brief.functional_requirements == ["User login", "Document upload"]
+    assert validated.project_brief.confirmed_features == ["User login", "Document upload"]
+    assert validated.project_brief.priorities == ["High Priority: User login"]
+
+    print("[PASS] Improved structured project brief extraction & LLM sanitization verified")
+
+
 def run_all_tests() -> None:
     os.environ["FORCE_FALLBACK"] = "true"
 
@@ -1083,6 +1154,7 @@ def run_all_tests() -> None:
     test_phase10_connected_projects_store()
     test_phase11_document_extraction_and_analysis()
     test_clarification_sync_and_brief_reconciliation()
+    test_improved_project_brief_extraction()
 
 
 if __name__ == "__main__":

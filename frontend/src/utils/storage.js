@@ -136,13 +136,19 @@ function normalizeRequirementList(value, defaultStatus) {
 
 export function normalizeProjectBrief(rawBrief) {
   const src = rawBrief && typeof rawBrief === "object" ? rawBrief : {};
+  const features = normalizeStringArray(src.confirmed_features);
+  const funcReqs = src.functional_requirements
+    ? normalizeStringArray(src.functional_requirements)
+    : [...features];
   return {
     project_overview: asNonEmptyString(src.project_overview, "To be confirmed."),
     project_objectives: normalizeStringArray(src.project_objectives),
-    confirmed_features: normalizeStringArray(src.confirmed_features),
+    functional_requirements: funcReqs,
+    confirmed_features: features,
     deliverables: normalizeStringArray(src.deliverables),
     technical_requirements: normalizeStringArray(src.technical_requirements),
     constraints: normalizeStringArray(src.constraints),
+    priorities: normalizeStringArray(src.priorities),
     timeline: asNonEmptyString(src.timeline, "To be confirmed."),
     responsibilities: normalizeStringArray(src.responsibilities),
   };

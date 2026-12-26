@@ -67,10 +67,12 @@ class RequirementItem(BaseModel):
 class ProjectBrief(BaseModel):
     project_overview: str = Field(default="To be confirmed.")
     project_objectives: List[str] = Field(default_factory=lambda: ["To be confirmed."])
+    functional_requirements: List[str] = Field(default_factory=lambda: ["To be confirmed."])
     confirmed_features: List[str] = Field(default_factory=lambda: ["To be confirmed."])
     deliverables: List[str] = Field(default_factory=lambda: ["To be confirmed."])
     technical_requirements: List[str] = Field(default_factory=lambda: ["To be confirmed."])
     constraints: List[str] = Field(default_factory=lambda: ["To be confirmed."])
+    priorities: List[str] = Field(default_factory=lambda: ["To be confirmed."])
     timeline: str = Field(default="To be confirmed.")
     responsibilities: List[str] = Field(default_factory=lambda: ["To be confirmed."])
 
