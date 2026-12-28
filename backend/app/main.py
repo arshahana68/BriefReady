@@ -10,14 +10,17 @@ from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import ValidationError
 
 from .analyzer import analyze_project_request, analyze_scope_creep, generate_negotiation_message
 from .documents import (
+    MAX_FILE_SIZE_BYTES,
     MAX_FILES_PER_UPLOAD,
     MAX_TOTAL_UPLOAD_BYTES,
     DocumentExtractionError,
     build_combined_request_text,
     extract_document_from_bytes,
+    sanitize_filename,
 )
 from .projects_store import (
     create_connected_project,
@@ -171,6 +174,40 @@ async def reconcile_analysis_endpoint(payload: ReconcileAnalysisRequest):
     return reconcile_analysis_with_answers(payload.baseline_analysis, answer_payload)
 
 
+UPLOAD_READ_CHUNK_BYTES = 256 * 1024
+
+
+async def _read_upload_bounded(
+    upload: UploadFile,
+    *,
+    filename: str,
+    total_so_far: int,
+) -> bytes:
+    """Read an uploaded file in bounded chunks to prevent buffering oversized payloads in RAM."""
+    chunks = bytearray()
+    mb_limit = MAX_FILE_SIZE_BYTES // (1024 * 1024)
+    mb_total = MAX_TOTAL_UPLOAD_BYTES // (1024 * 1024)
+
+    while True:
+        chunk = await upload.read(UPLOAD_READ_CHUNK_BYTES)
+        if not chunk:
+            break
+        next_len = len(chunks) + len(chunk)
+        if next_len > MAX_FILE_SIZE_BYTES:
+            raise DocumentExtractionError(
+                f"File '{filename}' exceeds the {mb_limit} MB per-file size limit.",
+                status_code=413,
+            )
+        if total_so_far + next_len > MAX_TOTAL_UPLOAD_BYTES:
+            raise DocumentExtractionError(
+                f"Total upload size exceeds {mb_total} MB across attached files.",
+                status_code=413,
+            )
+        chunks.extend(chunk)
+
+    return bytes(chunks)
+
+
 @app.post("/api/documents/extract", response_model=DocumentExtractResponse)
 async def extract_documents_endpoint(
     request: Request,
@@ -201,15 +238,14 @@ async def extract_documents_endpoint(
     extracted_docs = []
     total_bytes = 0
     for upload in files:
+        clean_name = sanitize_filename(upload.filename)
         try:
-            raw_bytes = await upload.read()
+            raw_bytes = await _read_upload_bounded(
+                upload,
+                filename=clean_name,
+                total_so_far=total_bytes,
+            )
             total_bytes += len(raw_bytes)
-            if total_bytes > MAX_TOTAL_UPLOAD_BYTES:
-                mb_total = MAX_TOTAL_UPLOAD_BYTES // (1024 * 1024)
-                raise DocumentExtractionError(
-                    f"Total upload size exceeds {mb_total} MB across attached files.",
-                    status_code=413,
-                )
             doc_payload = extract_document_from_bytes(
                 filename=upload.filename,
                 content_type=upload.content_type,
@@ -219,6 +255,21 @@ async def extract_documents_endpoint(
             extracted_docs.append(doc_payload)
         except DocumentExtractionError as exc:
             raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        except ValidationError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Extracted content from '{clean_name}' failed validation.",
+            ) from exc
+        except MemoryError as exc:
+            raise HTTPException(
+                status_code=413,
+                detail=f"File '{clean_name}' requires too much memory to process.",
+            ) from exc
+        except Exception as exc:
+            raise HTTPException(
+                status_code=500,
+                detail=f"Unable to process uploaded document '{clean_name}': {type(exc).__name__}",
+            ) from exc
         finally:
             await upload.close()
 

@@ -4,6 +4,42 @@ function buildUrl(path) {
   return API_BASE_URL ? `${API_BASE_URL}${path}` : path;
 }
 
+export async function parseApiErrorMessage(response, fallbackMessage) {
+  let rawText = "";
+  try {
+    rawText = await response.text();
+  } catch {
+    return fallbackMessage;
+  }
+
+  const trimmed = (rawText || "").trim();
+  if (!trimmed) {
+    return fallbackMessage;
+  }
+
+  try {
+    const errorData = JSON.parse(trimmed);
+    if (typeof errorData?.detail === "string" && errorData.detail.trim()) {
+      return errorData.detail.trim();
+    }
+    if (Array.isArray(errorData?.detail) && errorData.detail[0]?.msg) {
+      return errorData.detail[0].msg;
+    }
+    if (typeof errorData?.message === "string" && errorData.message.trim()) {
+      return errorData.message.trim();
+    }
+  } catch {
+    // Non-JSON error response (e.g., plain text 500 or gateway HTML error page)
+  }
+
+  const stripped = trimmed.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  if (!stripped) {
+    return fallbackMessage;
+  }
+  const snippet = stripped.length > 180 ? `${stripped.slice(0, 177)}...` : stripped;
+  return `${fallbackMessage} (${snippet})`;
+}
+
 async function postJson(path, body, fallbackErrorPrefix, timeoutErrorMsg) {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 45000);
@@ -29,17 +65,10 @@ async function postJson(path, body, fallbackErrorPrefix, timeoutErrorMsg) {
   }
 
   if (!response.ok) {
-    let message = `${fallbackErrorPrefix} (${response.status}).`;
-    try {
-      const errorData = await response.json();
-      if (typeof errorData.detail === "string") {
-        message = errorData.detail;
-      } else if (Array.isArray(errorData.detail) && errorData.detail[0]?.msg) {
-        message = errorData.detail[0].msg;
-      }
-    } catch {
-      // Ignore JSON parsing failure on non-JSON error payloads
-    }
+    const message = await parseApiErrorMessage(
+      response,
+      `${fallbackErrorPrefix} (${response.status}).`
+    );
     throw new Error(message);
   }
 
@@ -89,17 +118,10 @@ export async function extractDocuments(fileList) {
   }
 
   if (!response.ok) {
-    let message = `Document extraction failed (${response.status}).`;
-    try {
-      const errorData = await response.json();
-      if (typeof errorData.detail === "string") {
-        message = errorData.detail;
-      } else if (Array.isArray(errorData.detail) && errorData.detail[0]?.msg) {
-        message = errorData.detail[0].msg;
-      }
-    } catch {
-      // Ignore parse failure
-    }
+    const message = await parseApiErrorMessage(
+      response,
+      `Document extraction failed (${response.status}).`
+    );
     throw new Error(message);
   }
 

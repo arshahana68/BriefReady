@@ -6,6 +6,8 @@ import {
   ArrowRightCircle,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Gauge,
   GitBranch,
@@ -20,96 +22,99 @@ import {
 const GRADE_STYLES = {
   Ready: {
     ring: "#10B981",
-    badge: "bg-emerald-50 text-emerald-700 border-emerald-200",
-    bar: "from-emerald-500 to-teal-500",
+    badge: "bg-emerald-500/15 text-emerald-300 border-emerald-400/30",
+    bar: "from-emerald-500 to-teal-400",
   },
   Moderate: {
     ring: "#3B82F6",
-    badge: "bg-blue-50 text-blue-700 border-blue-200",
-    bar: "from-blue-500 to-indigo-500",
+    badge: "bg-blue-500/15 text-blue-300 border-blue-400/30",
+    bar: "from-blue-500 to-indigo-400",
   },
   "Needs Clarification": {
     ring: "#F59E0B",
-    badge: "bg-amber-50 text-amber-700 border-amber-200",
-    bar: "from-amber-500 to-orange-500",
+    badge: "bg-amber-500/15 text-amber-300 border-amber-400/30",
+    bar: "from-amber-500 to-orange-400",
   },
   "Critical Gaps": {
-    ring: "#EF4444",
-    badge: "bg-rose-50 text-rose-700 border-rose-200",
-    bar: "from-rose-500 to-red-600",
+    ring: "#F43F5E",
+    badge: "bg-rose-500/15 text-rose-300 border-rose-400/30",
+    bar: "from-rose-500 to-red-500",
   },
 };
 
 const FACTOR_STATUS_BADGE = {
-  Clear: "bg-emerald-50 text-emerald-700 border-emerald-200",
-  Partial: "bg-blue-50 text-blue-700 border-blue-200",
-  Unclear: "bg-amber-50 text-amber-700 border-amber-200",
-  Missing: "bg-rose-50 text-rose-700 border-rose-200",
+  Clear: "bg-emerald-500/15 text-emerald-300 border-emerald-400/30",
+  Partial: "bg-blue-500/15 text-blue-300 border-blue-400/30",
+  Unclear: "bg-amber-500/15 text-amber-300 border-amber-400/30",
+  Missing: "bg-rose-500/15 text-rose-300 border-rose-400/30",
 };
 
 const CONFLICT_SEVERITY_STYLES = {
   High: {
-    card: "border-rose-300 bg-rose-50/70",
+    card: "border-rose-400/30 bg-rose-500/[0.06]",
     badge: "bg-rose-600 text-white",
-    icon: "text-rose-600",
+    icon: "text-rose-400",
   },
   Medium: {
-    card: "border-amber-300 bg-amber-50/70",
-    badge: "bg-amber-500 text-white",
-    icon: "text-amber-600",
+    card: "border-amber-400/30 bg-amber-500/[0.06]",
+    badge: "bg-amber-500 text-slate-950",
+    icon: "text-amber-400",
   },
   Low: {
-    card: "border-blue-200 bg-blue-50/60",
+    card: "border-blue-400/30 bg-blue-500/[0.06]",
     badge: "bg-blue-600 text-white",
-    icon: "text-blue-600",
+    icon: "text-blue-400",
   },
 };
 
 const RISK_LEVEL_STYLES = {
   Low: {
-    pill: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    pill: "bg-emerald-500/15 text-emerald-300 border-emerald-400/30",
     solid: "bg-emerald-600 text-white",
-    card: "border-emerald-200 bg-emerald-50/50",
+    card: "border-emerald-400/20 bg-emerald-500/[0.05]",
     icon: CheckCircle2,
-    iconColor: "text-emerald-600",
+    iconColor: "text-emerald-400",
   },
   Medium: {
-    pill: "bg-amber-50 text-amber-800 border-amber-200",
-    solid: "bg-amber-500 text-white",
-    card: "border-amber-200 bg-amber-50/50",
+    pill: "bg-amber-500/15 text-amber-300 border-amber-400/30",
+    solid: "bg-amber-500 text-slate-950",
+    card: "border-amber-400/20 bg-amber-500/[0.05]",
     icon: AlertTriangle,
-    iconColor: "text-amber-600",
+    iconColor: "text-amber-400",
   },
   High: {
-    pill: "bg-rose-50 text-rose-700 border-rose-200",
+    pill: "bg-rose-500/15 text-rose-300 border-rose-400/30",
     solid: "bg-rose-600 text-white",
-    card: "border-rose-200 bg-rose-50/60",
+    card: "border-rose-400/20 bg-rose-500/[0.05]",
     icon: AlertOctagon,
-    iconColor: "text-rose-600",
+    iconColor: "text-rose-400",
   },
 };
 
 const ACCEPTANCE_STYLES = {
   "Ready to Accept": {
-    card: "border-emerald-300 bg-gradient-to-br from-emerald-50/80 via-white to-teal-50/60",
-    badge: "bg-emerald-600 text-white",
-    pill: "bg-emerald-100 text-emerald-800 border-emerald-200",
+    card: "border-emerald-400/35 bg-gradient-to-br from-emerald-500/[0.11] via-[#0D1322] to-[#0B1424]",
+    accentBar: "from-emerald-400 to-teal-400",
+    badge: "bg-emerald-500 text-slate-950",
+    pill: "bg-emerald-500/15 text-emerald-300 border-emerald-400/30",
     icon: CheckCircle2,
-    iconColor: "text-emerald-600",
+    iconColor: "text-emerald-400",
   },
   "Clarify First": {
-    card: "border-amber-300 bg-gradient-to-br from-amber-50/80 via-white to-orange-50/50",
-    badge: "bg-amber-500 text-white",
-    pill: "bg-amber-100 text-amber-900 border-amber-200",
+    card: "border-amber-400/35 bg-gradient-to-br from-amber-500/[0.09] via-[#0D1322] to-[#11172A]",
+    accentBar: "from-amber-400 to-[#7C3AED]",
+    badge: "bg-amber-400 text-slate-950",
+    pill: "bg-amber-500/15 text-amber-300 border-amber-400/30",
     icon: AlertTriangle,
-    iconColor: "text-amber-600",
+    iconColor: "text-amber-400",
   },
   "High Risk": {
-    card: "border-rose-300 bg-gradient-to-br from-rose-50/80 via-white to-red-50/50",
+    card: "border-rose-400/35 bg-gradient-to-br from-rose-500/[0.10] via-[#0D1322] to-[#121329]",
+    accentBar: "from-rose-500 to-[#7C3AED]",
     badge: "bg-rose-600 text-white",
-    pill: "bg-rose-100 text-rose-800 border-rose-200",
+    pill: "bg-rose-500/15 text-rose-300 border-rose-400/30",
     icon: AlertOctagon,
-    iconColor: "text-rose-600",
+    iconColor: "text-rose-400",
   },
 };
 
@@ -123,6 +128,7 @@ export default function IntelligenceSummary({
 }) {
   const [copiedQuestionId, setCopiedQuestionId] = useState(null);
   const [copiedRecommendation, setCopiedRecommendation] = useState(false);
+  const [showFactors, setShowFactors] = useState(true);
 
   if (
     !clarityScore &&
@@ -185,7 +191,7 @@ export default function IntelligenceSummary({
       aria-label="Smart Requirement Intelligence"
       className="space-y-6 animate-fadeInUp"
     >
-      {/* Project Acceptance Recommendation (Phase 8) */}
+      {/* Prominent Research Verdict Section (Acceptance Recommendation) */}
       {acceptanceRecommendation && (() => {
         const accStyle =
           ACCEPTANCE_STYLES[acceptanceRecommendation.decision] ||
@@ -197,35 +203,43 @@ export default function IntelligenceSummary({
         return (
           <div
             aria-label="Project Acceptance Recommendation"
-            className={`rounded-2xl border p-5 sm:p-6 shadow-sm space-y-5 ${accStyle.card}`}
+            className={`relative overflow-hidden rounded-2xl border p-5 sm:p-6 shadow-xl space-y-5 ${accStyle.card}`}
           >
-            <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4 border-b border-slate-200/70 pb-4">
-              <div className="space-y-2">
+            <div
+              className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${accStyle.accentBar}`}
+              aria-hidden="true"
+            />
+
+            <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4 border-b border-white/[0.08] pb-5">
+              <div className="space-y-2.5">
                 <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">
+                    Investigation Verdict
+                  </span>
                   <span
                     className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-extrabold uppercase tracking-wide shadow-sm ${accStyle.badge}`}
                   >
                     <AccIcon className="h-3.5 w-3.5" />
                     {acceptanceRecommendation.decision}
                   </span>
-                  <span className="rounded-full bg-white/90 border border-slate-200 px-2.5 py-0.5 text-[11px] font-bold text-slate-700">
+                  <span className="rounded-full bg-white/[0.06] border border-white/10 px-2.5 py-0.5 text-[11px] font-semibold font-mono text-slate-200">
                     Clarity: {acceptanceRecommendation.clarity_score_value}/100
                   </span>
-                  <span className="rounded-full bg-white/90 border border-slate-200 px-2.5 py-0.5 text-[11px] font-bold text-slate-700">
+                  <span className="rounded-full bg-white/[0.06] border border-white/10 px-2.5 py-0.5 text-[11px] font-semibold text-slate-200">
                     Feasibility Risk: {acceptanceRecommendation.overall_feasibility_risk}
                   </span>
-                  <span className="rounded-full bg-white/90 border border-slate-200 px-2.5 py-0.5 text-[11px] font-bold text-slate-700">
+                  <span className="rounded-full bg-white/[0.06] border border-white/10 px-2.5 py-0.5 text-[11px] font-semibold font-mono text-slate-200">
                     Conflicts: {acceptanceRecommendation.conflict_count}
                   </span>
                 </div>
 
-                <h3 className="text-lg sm:text-xl font-extrabold text-[#10172A]">
+                <h3 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white">
                   {acceptanceRecommendation.headline}
                 </h3>
-                <p className="text-xs sm:text-sm text-slate-700 leading-relaxed max-w-4xl">
+                <p className="text-sm text-slate-300 leading-relaxed max-w-4xl">
                   {acceptanceRecommendation.rationale}
                 </p>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-[11px] text-slate-400">
                   {acceptanceRecommendation.advisory_note}
                 </p>
               </div>
@@ -233,7 +247,7 @@ export default function IntelligenceSummary({
               <button
                 type="button"
                 onClick={handleCopyAcceptance}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#10172A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#172554] transition-colors"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.08] px-4 py-2.5 text-xs font-semibold text-white hover:bg-white/[0.14] transition-colors"
               >
                 {copiedRecommendation ? (
                   <>
@@ -250,14 +264,14 @@ export default function IntelligenceSummary({
             </div>
 
             <div className="grid gap-5 lg:grid-cols-12 items-start">
-              {/* Top 3 Project Risks */}
-              <div className="lg:col-span-7 space-y-2.5">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">
+              {/* Top Project Risks */}
+              <div className="lg:col-span-7 space-y-3">
+                <h4 className="text-xs font-bold uppercase tracking-[0.12em] text-slate-300">
                   Top {topRisks.length} Project Risk{topRisks.length === 1 ? "" : "s"}
                 </h4>
                 {topRisks.length === 0 ? (
-                  <div className="rounded-xl border border-emerald-200 bg-white/90 p-4 text-xs sm:text-sm text-emerald-800 flex items-center gap-2">
-                    <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                  <div className="rounded-xl border border-emerald-400/25 bg-emerald-500/[0.06] p-4 text-xs sm:text-sm text-emerald-200 flex items-center gap-2">
+                    <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
                     <span>No major risks or unresolved blockers identified.</span>
                   </div>
                 ) : (
@@ -269,19 +283,19 @@ export default function IntelligenceSummary({
                       return (
                         <div
                           key={risk.id}
-                          className="rounded-xl border border-slate-200 bg-white/95 p-3.5 space-y-1.5 shadow-sm"
+                          className="rounded-xl border border-white/[0.08] bg-[#080B12]/90 p-4 space-y-2"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-2 min-w-0">
-                              <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[#10172A] text-[11px] font-bold text-white font-mono">
+                              <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-violet-500/20 border border-violet-400/30 text-[11px] font-bold text-violet-200 font-mono">
                                 {idx + 1}
                               </span>
-                              <span className="text-xs sm:text-sm font-bold text-[#10172A]">
+                              <span className="text-xs sm:text-sm font-bold text-white">
                                 {risk.title}
                               </span>
                             </div>
                             <div className="flex items-center gap-1.5 shrink-0">
-                              <span className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                              <span className="rounded bg-white/[0.06] border border-white/10 px-2 py-0.5 text-[10px] font-semibold text-slate-300">
                                 {risk.source}
                               </span>
                               <span
@@ -291,27 +305,27 @@ export default function IntelligenceSummary({
                               </span>
                             </div>
                           </div>
-                          <p className="text-xs text-slate-600 leading-relaxed">
+                          <p className="text-xs text-slate-300 leading-relaxed">
                             {risk.why_it_matters}
                           </p>
                           {Array.isArray(risk.supporting_evidence) &&
                             risk.supporting_evidence.length > 0 && (
                               <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                                <span className="text-[11px] font-semibold text-slate-500">
+                                <span className="text-[11px] font-semibold text-slate-400">
                                   Evidence:
                                 </span>
                                 {risk.supporting_evidence.map((ev, i) => (
                                   <span
                                     key={i}
-                                    className="rounded bg-[#F8FAFC] border border-slate-200 px-1.5 py-0.5 text-[11px] font-mono text-[#10172A]"
+                                    className="rounded bg-white/[0.04] border border-white/10 px-1.5 py-0.5 text-[11px] font-mono text-slate-200"
                                   >
                                     &ldquo;{ev}&rdquo;
                                   </span>
                                 ))}
                               </div>
                             )}
-                          <div className="rounded-lg bg-[#F8FAFC] border border-slate-200/80 px-2.5 py-1.5 text-xs text-slate-700">
-                            <strong className="text-[#10172A]">Solution: </strong>
+                          <div className="rounded-lg bg-white/[0.03] border border-white/[0.07] px-3 py-2 text-xs text-slate-200">
+                            <strong className="text-emerald-300">Solution: </strong>
                             {risk.actionable_solution}
                           </div>
                         </div>
@@ -322,18 +336,18 @@ export default function IntelligenceSummary({
               </div>
 
               {/* Actionable Solutions */}
-              <div className="lg:col-span-5 space-y-2.5">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">
+              <div className="lg:col-span-5 space-y-3">
+                <h4 className="text-xs font-bold uppercase tracking-[0.12em] text-slate-300">
                   Actionable Solutions Before Kickoff
                 </h4>
-                <div className="rounded-xl border border-slate-200 bg-white/95 p-4 shadow-sm">
-                  <ul className="space-y-2.5">
+                <div className="rounded-xl border border-white/[0.08] bg-[#080B12]/90 p-4">
+                  <ul className="space-y-3">
                     {solutions.map((sol, idx) => (
                       <li
                         key={idx}
-                        className="flex items-start gap-2.5 text-xs sm:text-sm text-slate-700"
+                        className="flex items-start gap-2.5 text-xs sm:text-sm text-slate-200 leading-relaxed"
                       >
-                        <ArrowRightCircle className="h-4 w-4 text-[#7C3AED] shrink-0 mt-0.5" />
+                        <ArrowRightCircle className="h-4 w-4 text-[#A78BFA] shrink-0 mt-0.5" />
                         <span>{sol}</span>
                       </li>
                     ))}
@@ -347,8 +361,8 @@ export default function IntelligenceSummary({
 
       {/* Clarity Score & Recommendations */}
       {clarityScore && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 border-b border-slate-100 pb-6">
+        <div className="rounded-2xl border border-white/[0.08] bg-[#0D1322] p-5 sm:p-6">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 border-b border-white/[0.08] pb-6">
             <div className="flex items-center gap-5">
               {/* Circular Gauge */}
               <div className="relative flex h-24 w-24 shrink-0 items-center justify-center">
@@ -358,7 +372,7 @@ export default function IntelligenceSummary({
                     cy="48"
                     r={radius}
                     fill="none"
-                    stroke="#E2E8F0"
+                    stroke="rgba(255,255,255,0.08)"
                     strokeWidth="8"
                   />
                   <circle
@@ -375,7 +389,7 @@ export default function IntelligenceSummary({
                   />
                 </svg>
                 <div className="absolute inset-0 flex flex-col items-center justify-center">
-                  <span className="text-2xl font-extrabold text-[#10172A] leading-none">
+                  <span className="text-2xl font-extrabold text-white leading-none font-mono">
                     {score}
                   </span>
                   <span className="text-[10px] font-bold text-slate-400 uppercase mt-0.5">
@@ -386,7 +400,7 @@ export default function IntelligenceSummary({
 
               <div className="space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#7C3AED]">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#A78BFA]">
                     <Gauge className="h-3.5 w-3.5" />
                     Smart Requirement Intelligence
                   </span>
@@ -396,15 +410,15 @@ export default function IntelligenceSummary({
                     {grade}
                   </span>
                 </div>
-                <h3 className="text-xl font-extrabold text-[#10172A]">
+                <h3 className="text-xl font-extrabold text-white">
                   Requirement Clarity Score: {score}%
                 </h3>
-                <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
-                  <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
+                <div className="flex flex-wrap items-center gap-3 text-xs text-slate-300">
+                  <span className="inline-flex items-center gap-1 font-semibold text-emerald-300">
                     <CheckCircle2 className="h-3.5 w-3.5" />
                     {clarityScore.clear_items_count} Clear requirements
                   </span>
-                  <span className="inline-flex items-center gap-1 font-semibold text-rose-700">
+                  <span className="inline-flex items-center gap-1 font-semibold text-rose-300">
                     <AlertOctagon className="h-3.5 w-3.5" />
                     {clarityScore.missing_items_count} Missing information items
                   </span>
@@ -413,76 +427,98 @@ export default function IntelligenceSummary({
             </div>
 
             <div className="w-full lg:w-72 space-y-2">
-              <div className="flex items-center justify-between text-xs font-semibold text-slate-600">
+              <div className="flex items-center justify-between text-xs font-semibold text-slate-300">
                 <span>Development Readiness</span>
                 <span className="font-mono">{score}%</span>
               </div>
-              <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+              <div className="h-2.5 w-full overflow-hidden rounded-full bg-white/[0.08]">
                 <div
                   className={`h-full rounded-full bg-gradient-to-r ${gradeStyle.bar} transition-all duration-700`}
                   style={{ width: `${score}%` }}
                 />
               </div>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[11px] text-slate-400">
                 Deterministic score across 7 scope, audience, platform, budget,
                 and timeline dimensions.
               </p>
             </div>
           </div>
 
-          {/* 7 Clarity Dimension Breakdown */}
+          {/* 7 Clarity Dimension Breakdown (Expandable) */}
           {Array.isArray(clarityScore.factors) && clarityScore.factors.length > 0 && (
             <div className="mt-5">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
-                Factors Affecting Clarity Score
-              </h4>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                {clarityScore.factors.map((factor) => {
-                  const pct = Math.round((factor.score / factor.max_score) * 100);
-                  return (
-                    <div
-                      key={factor.dimension}
-                      className="rounded-xl border border-slate-200/80 bg-[#F8FAFC] p-3.5 space-y-2"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="text-xs font-bold text-[#10172A] leading-snug">
-                          {factor.dimension}
-                        </span>
-                        <span
-                          className={`inline-flex shrink-0 items-center rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${
-                            FACTOR_STATUS_BADGE[factor.status] ||
-                            FACTOR_STATUS_BADGE.Missing
-                          }`}
-                        >
-                          {factor.status}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200">
-                          <div
-                            className="h-full rounded-full bg-gradient-to-r from-[#7C3AED] to-[#3B82F6]"
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                        <span className="text-[11px] font-mono font-semibold text-slate-700">
-                          {factor.score}/{factor.max_score}
-                        </span>
-                      </div>
-                      <p className="text-[11px] leading-relaxed text-slate-600">
-                        {factor.detail}
-                      </p>
-                    </div>
-                  );
-                })}
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Factors Affecting Clarity Score ({clarityScore.factors.length} Dimensions)
+                </h4>
+                <button
+                  type="button"
+                  onClick={() => setShowFactors((prev) => !prev)}
+                  aria-expanded={showFactors}
+                  className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-semibold text-slate-300 hover:bg-white/[0.08]"
+                >
+                  {showFactors ? (
+                    <>
+                      <ChevronUp className="h-3 w-3" />
+                      Collapse
+                    </>
+                  ) : (
+                    <>
+                      <ChevronDown className="h-3 w-3" />
+                      Expand
+                    </>
+                  )}
+                </button>
               </div>
+              {showFactors && (
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  {clarityScore.factors.map((factor) => {
+                    const pct = Math.round((factor.score / factor.max_score) * 100);
+                    return (
+                      <div
+                        key={factor.dimension}
+                        className="rounded-xl border border-white/[0.07] bg-[#080B12] p-3.5 space-y-2"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="text-xs font-bold text-white leading-snug">
+                            {factor.dimension}
+                          </span>
+                          <span
+                            className={`inline-flex shrink-0 items-center rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${
+                              FACTOR_STATUS_BADGE[factor.status] ||
+                              FACTOR_STATUS_BADGE.Missing
+                            }`}
+                          >
+                            {factor.status}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/[0.08]">
+                            <div
+                              className="h-full rounded-full bg-gradient-to-r from-[#7C3AED] to-[#3B82F6]"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                          <span className="text-[11px] font-mono font-semibold text-slate-300">
+                            {factor.score}/{factor.max_score}
+                          </span>
+                        </div>
+                        <p className="text-[11px] leading-relaxed text-slate-400">
+                          {factor.detail}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
 
           {/* Recommendations */}
           {Array.isArray(clarityScore.recommendations) &&
             clarityScore.recommendations.length > 0 && (
-              <div className="mt-5 rounded-xl border border-violet-200/80 bg-violet-50/50 p-4">
-                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#7C3AED] mb-2">
+              <div className="mt-5 rounded-xl border border-violet-400/20 bg-violet-500/[0.06] p-4">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#A78BFA] mb-2">
                   <Lightbulb className="h-4 w-4" />
                   <span>Recommendations to Improve Clarity</span>
                 </div>
@@ -490,9 +526,9 @@ export default function IntelligenceSummary({
                   {clarityScore.recommendations.map((rec, idx) => (
                     <li
                       key={idx}
-                      className="flex items-start gap-2 text-xs sm:text-sm text-slate-700"
+                      className="flex items-start gap-2 text-xs sm:text-sm text-slate-200"
                     >
-                      <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-[#7C3AED] shrink-0" />
+                      <span className="mt-2 h-1.5 w-1.5 rounded-full bg-[#A78BFA] shrink-0" />
                       <span>{rec}</span>
                     </li>
                   ))}
@@ -502,29 +538,29 @@ export default function IntelligenceSummary({
         </div>
       )}
 
-      {/* Conflict Alerts + Potential Missing Dependencies */}
+      {/* Contradicting Evidence (Conflict Alerts) + Potential Missing Dependencies */}
       <div className="grid gap-6 lg:grid-cols-2 items-start">
-        {/* Conflict Detection */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm space-y-4">
-          <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
+        {/* Contradicting Evidence / Conflict Detection */}
+        <div className="rounded-2xl border border-white/[0.08] bg-[#0D1322] p-5 sm:p-6 space-y-4">
+          <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] pb-3.5">
             <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-100 text-rose-600">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-500/15 border border-rose-400/25 text-rose-300">
                 <ShieldAlert className="h-5 w-5" />
               </div>
               <div>
-                <h4 className="text-base font-extrabold text-[#10172A]">
-                  Conflicting Requirement Alerts
+                <h4 className="text-base font-extrabold text-white">
+                  Contradicting Evidence &amp; Conflict Alerts
                 </h4>
-                <p className="text-xs text-slate-500">
-                  Contradictions or unrealistic scope/budget/timeline constraints.
+                <p className="text-xs text-slate-400">
+                  Contradictions or unrealistic scope, budget, or timeline constraints.
                 </p>
               </div>
             </div>
             <span
-              className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
+              className={`rounded-full px-2.5 py-0.5 text-xs font-bold font-mono ${
                 conflicts.length > 0
                   ? "bg-rose-600 text-white"
-                  : "bg-emerald-100 text-emerald-700"
+                  : "bg-emerald-500/15 text-emerald-300 border border-emerald-400/30"
               }`}
             >
               {conflicts.length}
@@ -532,8 +568,8 @@ export default function IntelligenceSummary({
           </div>
 
           {conflicts.length === 0 ? (
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-4 flex items-center gap-3 text-xs sm:text-sm text-emerald-800">
-              <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
+            <div className="rounded-xl border border-emerald-400/20 bg-emerald-500/[0.05] p-4 flex items-center gap-3 text-xs sm:text-sm text-emerald-200">
+              <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0" />
               <span>
                 No direct contradictions detected among the stated requirements.
               </span>
@@ -554,7 +590,7 @@ export default function IntelligenceSummary({
                         <AlertTriangle
                           className={`h-4 w-4 shrink-0 mt-0.5 ${sevStyle.icon}`}
                         />
-                        <h5 className="text-sm font-bold text-[#10172A]">
+                        <h5 className="text-sm font-bold text-white">
                           {conflict.title}
                         </h5>
                       </div>
@@ -565,13 +601,13 @@ export default function IntelligenceSummary({
                       </span>
                     </div>
 
-                    <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
+                    <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
                       {conflict.explanation}
                     </p>
 
                     {conflict.suggested_action && (
-                      <div className="rounded-lg border border-slate-200 bg-white/80 px-3 py-2 text-xs text-slate-700">
-                        <span className="font-bold text-[#10172A]">Suggested Action: </span>
+                      <div className="rounded-lg border border-white/10 bg-[#080B12]/80 px-3 py-2 text-xs text-slate-200">
+                        <span className="font-bold text-violet-300">Suggested Action: </span>
                         <span>{conflict.suggested_action}</span>
                       </div>
                     )}
@@ -579,14 +615,14 @@ export default function IntelligenceSummary({
                     {Array.isArray(conflict.supporting_evidence) &&
                       conflict.supporting_evidence.length > 0 && (
                         <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600">
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400">
                             <Quote className="h-3 w-3" />
-                            Evidence:
+                            Contradicting Phrases:
                           </span>
                           {conflict.supporting_evidence.map((ev, i) => (
                             <span
                               key={i}
-                              className="rounded bg-white/90 border border-slate-300 px-2 py-0.5 text-[11px] font-mono text-[#10172A]"
+                              className="rounded bg-[#080B12] border border-white/15 px-2 py-0.5 text-[11px] font-mono text-slate-100"
                             >
                               &ldquo;{ev}&rdquo;
                             </span>
@@ -595,9 +631,9 @@ export default function IntelligenceSummary({
                       )}
 
                     {conflict.suggested_question && (
-                      <div className="rounded-lg bg-white/90 border border-slate-200 p-3 flex items-start justify-between gap-2">
-                        <div className="text-xs text-slate-700">
-                          <span className="font-bold text-[#10172A] block mb-0.5">
+                      <div className="rounded-lg bg-[#080B12] border border-white/10 p-3 flex items-start justify-between gap-2">
+                        <div className="text-xs text-slate-300">
+                          <span className="font-bold text-white block mb-0.5">
                             Suggested Clarification Question:
                           </span>
                           {conflict.suggested_question}
@@ -605,11 +641,11 @@ export default function IntelligenceSummary({
                         <button
                           type="button"
                           onClick={() => handleCopyConflictQuestion(conflict)}
-                          className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-[#F8FAFC] px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+                          className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.05] px-2 py-1 text-[11px] font-semibold text-slate-200 hover:bg-white/[0.1]"
                         >
                           {copiedQuestionId === conflict.id ? (
                             <>
-                              <Check className="h-3 w-3 text-emerald-600" />
+                              <Check className="h-3 w-3 text-emerald-400" />
                               Copied
                             </>
                           ) : (
@@ -629,35 +665,35 @@ export default function IntelligenceSummary({
         </div>
 
         {/* Potential Missing Dependencies */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm space-y-4">
-          <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
+        <div className="rounded-2xl border border-white/[0.08] bg-[#0D1322] p-5 sm:p-6 space-y-4">
+          <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] pb-3.5">
             <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-100 text-[#7C3AED]">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-500/15 border border-violet-400/25 text-[#A78BFA]">
                 <GitBranch className="h-5 w-5" />
               </div>
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <h4 className="text-base font-extrabold text-[#10172A]">
+                  <h4 className="text-base font-extrabold text-white">
                     Potential Missing Dependencies
                   </h4>
-                  <span className="rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-800">
+                  <span className="rounded-full bg-amber-500/15 border border-amber-400/30 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-300">
                     Advisory · Not Confirmed
                   </span>
                 </div>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-400">
                   Likely technical dependencies implied by requested features—confirm
                   before adding to scope.
                 </p>
               </div>
             </div>
-            <span className="rounded-full bg-[#10172A] px-2.5 py-0.5 text-xs font-bold text-white">
+            <span className="rounded-full bg-white/10 border border-white/15 px-2.5 py-0.5 text-xs font-bold font-mono text-white">
               {missingDependencies.length}
             </span>
           </div>
 
           {missingDependencies.length === 0 ? (
-            <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-4 flex items-center gap-3 text-xs sm:text-sm text-slate-600">
-              <Sparkles className="h-5 w-5 text-[#7C3AED] shrink-0" />
+            <div className="rounded-xl border border-white/[0.08] bg-[#080B12] p-4 flex items-center gap-3 text-xs sm:text-sm text-slate-300">
+              <Sparkles className="h-5 w-5 text-[#A78BFA] shrink-0" />
               <span>
                 No additional unstated technical dependencies flagged for this request.
               </span>
@@ -667,28 +703,28 @@ export default function IntelligenceSummary({
               {missingDependencies.map((dep) => (
                 <li
                   key={dep.id}
-                  className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-4 space-y-2"
+                  className="rounded-xl border border-white/[0.08] bg-[#080B12] p-4 space-y-2"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-sm font-bold text-[#10172A]">
+                    <span className="text-sm font-bold text-white">
                       {dep.potential_dependency}
                     </span>
-                    <span className="rounded-md bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
+                    <span className="rounded-md bg-blue-500/15 border border-blue-400/25 px-2 py-0.5 text-[10px] font-bold text-blue-300">
                       {dep.category}
                     </span>
                   </div>
-                  <p className="text-xs text-slate-600 leading-relaxed">
+                  <p className="text-xs text-slate-300 leading-relaxed">
                     {dep.rationale}
                   </p>
-                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 pt-0.5">
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400 pt-0.5">
                     <span>
                       Triggered by:{" "}
-                      <strong className="text-slate-700">
+                      <strong className="text-slate-200">
                         {dep.source_requirement}
                       </strong>
                     </span>
                     {dep.evidence && (
-                      <span className="rounded bg-white border border-slate-200 px-1.5 py-0.5 font-mono text-slate-700">
+                      <span className="rounded bg-white/[0.05] border border-white/10 px-1.5 py-0.5 font-mono text-slate-200">
                         &ldquo;{dep.evidence}&rdquo;
                       </span>
                     )}
@@ -717,24 +753,24 @@ export default function IntelligenceSummary({
         return (
           <div
             aria-label="Project Feasibility and Risk Analysis"
-            className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm space-y-5"
+            className="rounded-2xl border border-white/[0.08] bg-[#0D1322] p-5 sm:p-6 space-y-5"
           >
             {/* Header & Overall Risk */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/[0.08] pb-4">
               <div className="flex items-start gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#10172A] to-[#172554] text-white shadow-sm">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#7C3AED] to-[#3B82F6] text-white">
                   <Activity className="h-5 w-5" />
                 </div>
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <h4 className="text-lg font-extrabold text-[#10172A]">
+                    <h4 className="text-lg font-extrabold text-white">
                       Project Feasibility &amp; Risk Analysis
                     </h4>
-                    <span className="rounded-full bg-slate-100 border border-slate-200 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-700">
+                    <span className="rounded-full bg-white/[0.06] border border-white/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-300">
                       Advisory Assessment
                     </span>
                   </div>
-                  <p className="text-xs text-slate-500 mt-0.5">
+                  <p className="text-xs text-slate-400 mt-0.5">
                     {feasibilityAnalysis.advisory_note}
                   </p>
                 </div>
@@ -759,7 +795,7 @@ export default function IntelligenceSummary({
                     className={`rounded-xl border p-4 space-y-2 ${dimStyle.card}`}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <span className="text-xs font-bold text-[#10172A] leading-snug">
+                      <span className="text-xs font-bold text-white leading-snug">
                         {dim.dimension}
                       </span>
                       <span
@@ -768,7 +804,7 @@ export default function IntelligenceSummary({
                         {dim.level}
                       </span>
                     </div>
-                    <p className="text-xs leading-relaxed text-slate-700">
+                    <p className="text-xs leading-relaxed text-slate-300">
                       {dim.summary}
                     </p>
                   </div>
@@ -778,49 +814,49 @@ export default function IntelligenceSummary({
 
             {/* Complexity Indicators */}
             {indicators && (
-              <div className="rounded-xl border border-slate-200/80 bg-[#F8FAFC] p-4">
-                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
-                  <Layers className="h-3.5 w-3.5 text-[#7C3AED]" />
+              <div className="rounded-xl border border-white/[0.07] bg-[#080B12] p-4">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">
+                  <Layers className="h-3.5 w-3.5 text-[#A78BFA]" />
                   <span>Complexity Indicators</span>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-                  <div className="rounded-lg bg-white border border-slate-200 p-3">
-                    <div className="text-[11px] font-medium text-slate-500">
+                  <div className="rounded-lg bg-white/[0.03] border border-white/[0.08] p-3">
+                    <div className="text-[11px] font-medium text-slate-400">
                       Scope Tier
                     </div>
-                    <div className="text-sm font-extrabold text-[#10172A] mt-0.5">
+                    <div className="text-sm font-extrabold text-white mt-0.5">
                       {indicators.scope_tier}
                     </div>
                   </div>
-                  <div className="rounded-lg bg-white border border-slate-200 p-3">
-                    <div className="text-[11px] font-medium text-slate-500">
+                  <div className="rounded-lg bg-white/[0.03] border border-white/[0.08] p-3">
+                    <div className="text-[11px] font-medium text-slate-400">
                       Platforms
                     </div>
-                    <div className="text-sm font-extrabold text-[#10172A] mt-0.5 font-mono">
+                    <div className="text-sm font-extrabold text-white mt-0.5 font-mono">
                       {indicators.platform_count}
                     </div>
                   </div>
-                  <div className="rounded-lg bg-white border border-slate-200 p-3">
-                    <div className="text-[11px] font-medium text-slate-500">
+                  <div className="rounded-lg bg-white/[0.03] border border-white/[0.08] p-3">
+                    <div className="text-[11px] font-medium text-slate-400">
                       Integrations
                     </div>
-                    <div className="text-sm font-extrabold text-[#10172A] mt-0.5 font-mono">
+                    <div className="text-sm font-extrabold text-white mt-0.5 font-mono">
                       {indicators.integration_count}
                     </div>
                   </div>
-                  <div className="rounded-lg bg-white border border-slate-200 p-3">
-                    <div className="text-[11px] font-medium text-slate-500">
+                  <div className="rounded-lg bg-white/[0.03] border border-white/[0.08] p-3">
+                    <div className="text-[11px] font-medium text-slate-400">
                       Missing Critical
                     </div>
-                    <div className="text-sm font-extrabold text-rose-700 mt-0.5 font-mono">
+                    <div className="text-sm font-extrabold text-rose-300 mt-0.5 font-mono">
                       {indicators.missing_critical_count}
                     </div>
                   </div>
-                  <div className="col-span-2 sm:col-span-1 rounded-lg bg-white border border-slate-200 p-3">
-                    <div className="text-[11px] font-medium text-slate-500">
+                  <div className="col-span-2 sm:col-span-1 rounded-lg bg-white/[0.03] border border-white/[0.08] p-3">
+                    <div className="text-[11px] font-medium text-slate-400">
                       Advisory Deps
                     </div>
-                    <div className="text-sm font-extrabold text-[#7C3AED] mt-0.5 font-mono">
+                    <div className="text-sm font-extrabold text-[#A78BFA] mt-0.5 font-mono">
                       {indicators.potential_dependency_count}
                     </div>
                   </div>
@@ -832,7 +868,7 @@ export default function IntelligenceSummary({
             {Array.isArray(feasibilityAnalysis.risks) &&
               feasibilityAnalysis.risks.length > 0 && (
                 <div className="space-y-3">
-                  <h5 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  <h5 className="text-xs font-bold uppercase tracking-wider text-slate-400">
                     Identified Risk Drivers ({feasibilityAnalysis.risks.length})
                   </h5>
                   <div className="grid gap-3 md:grid-cols-2">
@@ -844,7 +880,7 @@ export default function IntelligenceSummary({
                       return (
                         <div
                           key={risk.id}
-                          className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-4 flex flex-col justify-between gap-3"
+                          className="rounded-xl border border-white/[0.08] bg-[#080B12] p-4 flex flex-col justify-between gap-3"
                         >
                           <div className="space-y-2">
                             <div className="flex items-start justify-between gap-2">
@@ -852,7 +888,7 @@ export default function IntelligenceSummary({
                                 <RIcon
                                   className={`h-4 w-4 shrink-0 mt-0.5 ${rStyle.iconColor}`}
                                 />
-                                <h6 className="text-sm font-bold text-[#10172A] leading-snug">
+                                <h6 className="text-sm font-bold text-white leading-snug">
                                   {risk.title}
                                 </h6>
                               </div>
@@ -863,35 +899,35 @@ export default function IntelligenceSummary({
                               </span>
                             </div>
 
-                            <p className="text-xs text-slate-600 leading-relaxed">
+                            <p className="text-xs text-slate-300 leading-relaxed">
                               {risk.explanation}
                             </p>
 
                             {Array.isArray(risk.supporting_evidence) &&
                             risk.supporting_evidence.length > 0 ? (
                               <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500">
+                                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400">
                                   <Quote className="h-3 w-3" />
                                   Evidence:
                                 </span>
                                 {risk.supporting_evidence.map((ev, i) => (
                                   <span
                                     key={i}
-                                    className="rounded bg-white border border-slate-200 px-1.5 py-0.5 text-[11px] font-mono text-[#10172A]"
+                                    className="rounded bg-white/[0.04] border border-white/10 px-1.5 py-0.5 text-[11px] font-mono text-slate-200"
                                   >
                                     &ldquo;{ev}&rdquo;
                                   </span>
                                 ))}
                               </div>
                             ) : (
-                              <div className="text-[11px] font-medium text-slate-500">
+                              <div className="text-[11px] font-medium text-slate-400">
                                 Evidence: Information not supplied in original request.
                               </div>
                             )}
                           </div>
 
-                          <div className="rounded-lg bg-white border border-slate-200 px-3 py-2 text-xs text-slate-700">
-                            <span className="font-bold text-[#10172A]">
+                          <div className="rounded-lg bg-white/[0.03] border border-white/[0.08] px-3 py-2 text-xs text-slate-200">
+                            <span className="font-bold text-blue-300">
                               Recommended Action:{" "}
                             </span>
                             {risk.recommended_action}
@@ -906,8 +942,8 @@ export default function IntelligenceSummary({
             {/* Recommended Next Steps */}
             {Array.isArray(feasibilityAnalysis.recommended_next_steps) &&
               feasibilityAnalysis.recommended_next_steps.length > 0 && (
-                <div className="rounded-xl border border-blue-200/80 bg-blue-50/50 p-4">
-                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#3B82F6] mb-2">
+                <div className="rounded-xl border border-blue-400/20 bg-blue-500/[0.06] p-4">
+                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-blue-300 mb-2">
                     <ShieldCheck className="h-4 w-4" />
                     <span>Recommended Next Steps</span>
                   </div>
@@ -915,9 +951,9 @@ export default function IntelligenceSummary({
                     {feasibilityAnalysis.recommended_next_steps.map((step, i) => (
                       <li
                         key={i}
-                        className="flex items-start gap-2 text-xs sm:text-sm text-slate-700"
+                        className="flex items-start gap-2 text-xs sm:text-sm text-slate-200"
                       >
-                        <ArrowRightCircle className="h-4 w-4 text-[#3B82F6] shrink-0 mt-0.5" />
+                        <ArrowRightCircle className="h-4 w-4 text-blue-400 shrink-0 mt-0.5" />
                         <span>{step}</span>
                       </li>
                     ))}

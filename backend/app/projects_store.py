@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import secrets
 import string
 import threading
@@ -73,11 +74,35 @@ def _write_store(data: Dict[str, Any]) -> None:
 
 def _derive_project_title(client_name: Optional[str], original_request: str, analysis: AnalyzeResponse) -> str:
     base = ""
-    if analysis.confirmed:
-        base = analysis.confirmed[0].name.strip()
-    elif analysis.deliverables:
+    for item in analysis.confirmed:
+        if (item.category or "").lower() != "metadata":
+            continue
+        m = re.match(
+            r"^Project Metadata:\s*(?:Project\s+(?:Name|Title)|Title|Document\s+Title|System\s+Name|Application\s+Name|Product\s+Name|Solution\s+Name)\s*\((.+)\)$",
+            item.name.strip(),
+            flags=re.IGNORECASE,
+        )
+        if m and m.group(1).strip():
+            base = m.group(1).strip()
+            break
+        if item.evidence:
+            ev_single = re.sub(r"\s+", " ", item.evidence.strip())
+            if re.match(
+                r"^(?:Project\s+(?:Name|Title)|Title|Document\s+Title|System\s+Name|Application\s+Name|Product\s+Name|Solution\s+Name)\s*[:\-]\s*(.+)$",
+                ev_single,
+                flags=re.IGNORECASE,
+            ):
+                base = item.name.strip()
+                break
+    if not base and analysis.deliverables:
         base = analysis.deliverables[0].title.strip()
-    else:
+    if not base:
+        non_meta = [
+            c for c in analysis.confirmed if (c.category or "").lower() != "metadata" and not c.name.strip().startswith("Project Metadata:")
+        ]
+        if non_meta:
+            base = non_meta[0].name.strip()
+    if not base:
         snippet = original_request.strip().splitlines()[0]
         base = f"{snippet[:48].rstrip()}..." if len(snippet) > 50 else snippet
     if client_name and client_name.strip():

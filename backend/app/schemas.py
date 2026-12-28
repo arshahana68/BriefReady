@@ -417,7 +417,7 @@ class ClientSubmissionRequest(BaseModel):
 
 
 class CreatorSyncProjectRequest(BaseModel):
-    project_request: str = Field(default="", max_length=40000)
+    project_request: str = Field(default="", max_length=120000)
     manual_request: Optional[str] = Field(default=None, max_length=25000)
     uploaded_documents: List[UploadedDocumentPayload] = Field(default_factory=list, max_length=5)
     client_name: Optional[str] = Field(default=None, max_length=120)

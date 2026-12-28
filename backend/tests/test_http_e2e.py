@@ -287,6 +287,58 @@ def main() -> None:
         assert fetched_doc_proj.status_code == 200
         assert len(fetched_doc_proj.json()["uploaded_documents"]) == 1
         assert fetched_doc_proj.json()["manual_request"] == "Complete it ASAP."
+
+        # Additional HTTP extraction edge-case & multi-doc Creator sync checks
+        generic_txt = client.post(
+            "/api/documents/extract",
+            files=[("files", ("notes.txt", b"Build an admin portal with CSV export.", "binary/octet-stream"))],
+        )
+        assert generic_txt.status_code == 200
+        assert "CSV export" in generic_txt.json()["documents"][0]["extracted_text"]
+
+        corrupt_pdf = client.post(
+            "/api/documents/extract",
+            files=[("files", ("corrupt.pdf", b"%PDF-1.4\n%%invalid-body", "application/pdf"))],
+        )
+        assert corrupt_pdf.status_code == 422
+        assert "detail" in corrupt_pdf.json()
+
+        oversized_file = client.post(
+            "/api/documents/extract",
+            files=[("files", ("too_big.txt", b"a" * (5 * 1024 * 1024 + 64), "text/plain"))],
+        )
+        assert oversized_file.status_code == 413
+        assert "detail" in oversized_file.json()
+
+        long_docs = [
+            {
+                "id": f"doc-sync-{idx}",
+                "filename": f"part_{idx}.txt",
+                "file_type": "txt",
+                "size_bytes": 16000,
+                "char_count": 16000,
+                "extracted_text": ("Build an e-commerce store with Stripe payments. " * 340)[:16000],
+            }
+            for idx in range(3)
+        ]
+        long_analyze = client.post(
+            "/api/analyze",
+            json={"project_request": "Complete it neatly.", "documents": long_docs},
+        )
+        assert long_analyze.status_code == 200
+        long_sync = client.post(
+            "/api/projects/sync",
+            json={
+                "project_request": long_analyze.json()["original_request"],
+                "manual_request": long_analyze.json()["manual_request"],
+                "uploaded_documents": long_docs,
+                "client_name": "Long Spec Client",
+                "analysis": long_analyze.json(),
+            },
+        )
+        assert long_sync.status_code == 200
+        assert long_sync.json()["project_code"].startswith("BR-")
+
         print(f"PHASE11_HTTP_DOCUMENTS_VERIFIED: doc=spec.txt, project_code={doc_code}")
     finally:
         proc.terminate()

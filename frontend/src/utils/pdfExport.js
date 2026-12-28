@@ -46,11 +46,23 @@ function formatDateTime(iso) {
 export function deriveProjectName(entry) {
   const deliverables = entry?.result?.deliverables || [];
   const confirmed = entry?.result?.confirmed || [];
+  for (const item of confirmed) {
+    if ((item?.category || "").toLowerCase() !== "metadata") continue;
+    const match = (item?.name || "").trim().match(
+      /^Project Metadata:\s*(?:Project\s+(?:Name|Title)|Title|Document\s+Title|System\s+Name|Application\s+Name|Product\s+Name|Solution\s+Name)\s*\((.+)\)$/i
+    );
+    if (match?.[1]?.trim()) {
+      return sanitizePdfText(match[1].trim());
+    }
+  }
   if (deliverables.length > 0 && deliverables[0]?.title) {
     return sanitizePdfText(deliverables[0].title);
   }
-  if (confirmed.length > 0 && confirmed[0]?.name) {
-    return sanitizePdfText(confirmed[0].name);
+  const nonMetaConfirmed = confirmed.filter(
+    (c) => (c?.category || "").toLowerCase() !== "metadata" && !(c?.name || "").trim().startsWith("Project Metadata:")
+  );
+  if (nonMetaConfirmed.length > 0 && nonMetaConfirmed[0]?.name) {
+    return sanitizePdfText(nonMetaConfirmed[0].name);
   }
   const req = sanitizePdfText(entry?.request || entry?.result?.original_request || "Project Brief");
   return req.length > 64 ? `${req.slice(0, 61)}...` : req;

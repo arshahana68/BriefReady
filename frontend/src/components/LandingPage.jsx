@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
@@ -21,15 +21,39 @@ import {
 import Logo from "./Logo";
 import { LANDING_PREVIEW_SAMPLES } from "../data/samples";
 
+// Play cinematic hero entrance once per full page load
+let hasPlayedLandingOpening = false;
+
+const HERO_HEADLINE_LEAD = ["Turn", "Unclear", "Ideas", "Into"];
+const HERO_HEADLINE_ACCENT = ["Clear", "Project", "Briefs."];
+
+const HERO_PARTICLES = [
+  { id: "p1", top: "18%", left: "9%", size: 12, delay: "0s", dur: "7.5s", color: "rgba(167, 139, 250, 0.85)" },
+  { id: "p2", top: "70%", left: "15%", size: 10, delay: "0.7s", dur: "8.5s", color: "rgba(96, 165, 250, 0.8)" },
+  { id: "p3", top: "24%", left: "46%", size: 14, delay: "0.3s", dur: "9.5s", color: "rgba(192, 132, 252, 0.78)" },
+  { id: "p4", top: "78%", left: "52%", size: 11, delay: "1.1s", dur: "8s", color: "rgba(59, 130, 246, 0.8)" },
+  { id: "p5", top: "15%", left: "84%", size: 13, delay: "0.5s", dur: "9s", color: "rgba(167, 139, 250, 0.85)" },
+  { id: "p6", top: "64%", left: "90%", size: 10, delay: "1.3s", dur: "7s", color: "rgba(96, 165, 250, 0.82)" },
+];
+
 export default function LandingPage({
   onLaunchWorkspace,
   onOpenClientPortal,
 }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activePreviewId, setActivePreviewId] = useState(LANDING_PREVIEW_SAMPLES[0].id);
-  const mobileToggleBtnRef = React.useRef(null);
+  const [playEntrance] = useState(() => !hasPlayedLandingOpening);
+  const mobileToggleBtnRef = useRef(null);
 
-  React.useEffect(() => {
+  // Set played flag only after entrance finishes so React StrictMode dev double-mount does not cancel it
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      hasPlayedLandingOpening = true;
+    }, 2400);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
     if (!mobileMenuOpen) return;
     const handleKeyDown = (e) => {
       if (e.key === "Escape") {
@@ -55,13 +79,223 @@ export default function LandingPage({
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-[#10172A]">
+      <style>{`
+        @keyframes brHeroIlluminate {
+          0% {
+            opacity: 0;
+            transform: scale(0.84);
+          }
+          100% {
+            opacity: 1;
+            transform: scale(1);
+          }
+        }
+        @keyframes brGradientShift {
+          0% {
+            background-position: 0% 50%;
+          }
+          50% {
+            background-position: 100% 50%;
+          }
+          100% {
+            background-position: 0% 50%;
+          }
+        }
+        @keyframes brAmbientDrift {
+          0% {
+            transform: translate3d(-40px, -24px, 0) scale(0.96);
+          }
+          50% {
+            transform: translate3d(52px, 34px, 0) scale(1.16);
+          }
+          100% {
+            transform: translate3d(-24px, 42px, 0) scale(1.04);
+          }
+        }
+        @keyframes brAmbientDriftAlt {
+          0% {
+            transform: translate3d(42px, 26px, 0) scale(0.98);
+          }
+          50% {
+            transform: translate3d(-56px, -32px, 0) scale(1.15);
+          }
+          100% {
+            transform: translate3d(24px, -24px, 0) scale(1.05);
+          }
+        }
+        @keyframes brLogoReveal {
+          0% {
+            opacity: 0;
+            transform: scale(0.76) translateY(-6px);
+          }
+          65% {
+            opacity: 1;
+            transform: scale(1.04) translateY(0);
+          }
+          100% {
+            opacity: 1;
+            transform: scale(1) translateY(0);
+          }
+        }
+        @keyframes brWordReveal {
+          0% {
+            opacity: 0;
+            transform: translate3d(0, 24px, 0) scale(0.95);
+          }
+          100% {
+            opacity: 1;
+            transform: translate3d(0, 0, 0) scale(1);
+          }
+        }
+        @keyframes brFadeSlideUp {
+          0% {
+            opacity: 0;
+            transform: translate3d(0, 26px, 0);
+          }
+          100% {
+            opacity: 1;
+            transform: translate3d(0, 0, 0);
+          }
+        }
+        @keyframes brPreviewCardIn {
+          0% {
+            opacity: 0;
+            transform: translate3d(0, 32px, 0) scale(0.94);
+          }
+          100% {
+            opacity: 1;
+            transform: translate3d(0, 0, 0) scale(1);
+          }
+        }
+        @keyframes brParticleFloat {
+          0%, 100% {
+            transform: translate3d(0, 0, 0) scale(0.92);
+            opacity: 0.45;
+          }
+          50% {
+            transform: translate3d(14px, -30px, 0) scale(1.3);
+            opacity: 1;
+          }
+        }
+        @keyframes brRingSpin {
+          from {
+            transform: rotate(0deg);
+          }
+          to {
+            transform: rotate(360deg);
+          }
+        }
+        @keyframes brCardFloat {
+          0%, 100% {
+            transform: translate3d(0, 0, 0);
+          }
+          50% {
+            transform: translate3d(0, -10px, 0);
+          }
+        }
+        @keyframes brScanBeam {
+          0% {
+            transform: translateX(-130%);
+            opacity: 0;
+          }
+          25% {
+            opacity: 0.85;
+          }
+          75% {
+            opacity: 0.85;
+          }
+          100% {
+            transform: translateX(260%);
+            opacity: 0;
+          }
+        }
+        @keyframes brChipGlow {
+          0%, 100% {
+            box-shadow: 0 0 0 0 rgba(167, 139, 250, 0);
+          }
+          50% {
+            box-shadow: 0 0 18px 2px rgba(167, 139, 250, 0.45);
+          }
+        }
+
+        .br-anim-active .br-hero-illuminate {
+          animation: brHeroIlluminate 1.15s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both;
+        }
+        .br-gradient-flow {
+          background-size: 200% 200%;
+          animation: brGradientShift 12s ease-in-out infinite;
+        }
+        .br-ambient-a {
+          animation: brAmbientDrift 11s ease-in-out infinite alternate;
+          will-change: transform;
+        }
+        .br-ambient-b {
+          animation: brAmbientDriftAlt 13s ease-in-out infinite alternate;
+          will-change: transform;
+        }
+        .br-anim-active .br-logo-reveal {
+          animation: brLogoReveal 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both;
+        }
+        .br-anim-active .br-word-reveal {
+          display: inline-block;
+          animation: brWordReveal 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        .br-anim-active .br-stagger-fade {
+          animation: brFadeSlideUp 0.68s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        .br-anim-active .br-preview-enter {
+          animation: brPreviewCardIn 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.78s both;
+        }
+        .br-particle-float {
+          animation: brParticleFloat var(--dur, 8s) ease-in-out var(--delay, 0s) infinite;
+          will-change: transform, opacity;
+        }
+        .br-ring-slow {
+          animation: brRingSpin 32s linear infinite;
+          will-change: transform;
+        }
+        .br-preview-float {
+          animation: brCardFloat 5.5s ease-in-out 1.7s infinite;
+          will-change: transform;
+        }
+        .br-scan-beam {
+          animation: brScanBeam 4s ease-in-out 1.4s infinite;
+          will-change: transform, opacity;
+        }
+        .br-chip-pulse {
+          animation: brChipGlow 3.2s ease-in-out 1.5s infinite;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .br-hero-illuminate,
+          .br-gradient-flow,
+          .br-ambient-a,
+          .br-ambient-b,
+          .br-logo-reveal,
+          .br-word-reveal,
+          .br-stagger-fade,
+          .br-preview-enter,
+          .br-particle-float,
+          .br-ring-slow,
+          .br-preview-float,
+          .br-scan-beam,
+          .br-chip-pulse {
+            animation: none !important;
+            opacity: 1 !important;
+            transform: none !important;
+            box-shadow: none !important;
+          }
+        }
+      `}</style>
+
+      <div className={playEntrance ? "br-anim-active" : ""}>
       {/* Sticky Glass Navbar */}
       <header className="sticky top-0 z-40 border-b border-slate-200/70 glass-nav">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3.5 sm:px-6 lg:px-8">
           <button
             type="button"
             onClick={() => scrollToSection("home")}
-            className="focus:outline-none"
+            className="focus:outline-none br-logo-reveal"
           >
             <Logo />
           </button>
@@ -196,35 +430,132 @@ export default function LandingPage({
       {/* Hero Section */}
       <section
         id="home"
-        className="relative overflow-hidden bg-gradient-to-b from-[#10172A] via-[#172554] to-[#10172A] text-white"
+        className="relative overflow-hidden bg-[#080B12] text-white"
       >
-        <div className="absolute inset-0 bg-grid-dark opacity-70 pointer-events-none" />
-        <div className="absolute -top-24 -left-24 h-96 w-96 rounded-full bg-[#7C3AED]/25 blur-3xl pointer-events-none animate-pulseSoft" />
-        <div className="absolute top-20 -right-24 h-96 w-96 rounded-full bg-[#3B82F6]/20 blur-3xl pointer-events-none animate-pulseSoft" />
+        {/* Step 1 + Step 7: Deep #080B12 backdrop illuminates with subtle violet & blue radial lighting */}
+        <div className="br-hero-illuminate absolute inset-0 pointer-events-none">
+          <div
+            className="br-gradient-flow absolute inset-0"
+            style={{
+              backgroundImage:
+                "radial-gradient(ellipse 80% 65% at 20% 20%, rgba(124, 58, 237, 0.24), transparent 65%), radial-gradient(ellipse 75% 60% at 84% 25%, rgba(59, 130, 246, 0.20), transparent 64%), linear-gradient(135deg, #080B12 0%, #0E152B 48%, #13112B 78%, #080B12 100%)",
+            }}
+          />
+
+          {/* Step 7: Slow continuously drifting subtle violet & blue ambient lighting orbs */}
+          <div
+            className="br-ambient-a absolute -top-24 -left-24 h-[28rem] w-[28rem] rounded-full blur-3xl"
+            style={{
+              background:
+                "radial-gradient(circle, rgba(124, 58, 237, 0.34) 0%, rgba(124, 58, 237, 0) 70%)",
+            }}
+          />
+          <div
+            className="br-ambient-b absolute top-10 -right-24 h-[28rem] w-[28rem] rounded-full blur-3xl"
+            style={{
+              background:
+                "radial-gradient(circle, rgba(59, 130, 246, 0.26) 0%, rgba(59, 130, 246, 0) 70%)",
+            }}
+          />
+          <div
+            className="br-ambient-a absolute -bottom-28 left-1/3 h-80 w-80 rounded-full blur-3xl"
+            style={{
+              animationDelay: "-5s",
+              background:
+                "radial-gradient(circle, rgba(139, 92, 246, 0.24) 0%, rgba(139, 92, 246, 0) 70%)",
+            }}
+          />
+
+          {/* Step 2: Abstract orbital AI rings & soft glowing floating particles */}
+          <div className="absolute inset-0 overflow-hidden" aria-hidden="true">
+            <div
+              className="br-ring-slow absolute -right-20 top-8 h-96 w-96 rounded-full"
+              style={{ border: "1px solid rgba(167, 139, 250, 0.16)" }}
+            />
+            <div
+              className="br-ring-slow absolute -right-8 top-20 h-72 w-72 rounded-full"
+              style={{
+                border: "1px solid rgba(96, 165, 250, 0.14)",
+                animationDirection: "reverse",
+                animationDuration: "24s",
+              }}
+            />
+            {HERO_PARTICLES.map((pt) => (
+              <div
+                key={pt.id}
+                className="br-particle-float absolute rounded-full"
+                style={{
+                  top: pt.top,
+                  left: pt.left,
+                  width: `${pt.size}px`,
+                  height: `${pt.size}px`,
+                  background: `radial-gradient(circle, #ffffff 0%, ${pt.color} 45%, transparent 75%)`,
+                  boxShadow: `0 0 18px 2px ${pt.color}`,
+                  "--delay": pt.delay,
+                  "--dur": pt.dur,
+                }}
+              />
+            ))}
+          </div>
+        </div>
 
         <div className="relative mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-24">
           <div className="grid items-center gap-12 lg:grid-cols-12">
             {/* Hero Left Copy */}
             <div className="lg:col-span-6 space-y-7">
-              <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-1.5 text-xs font-semibold tracking-wide text-blue-200 backdrop-blur-md">
-                <Sparkles className="h-3.5 w-3.5 text-[#7C3AED]" />
+              <div
+                className="br-stagger-fade inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-1.5 text-xs font-semibold tracking-wide text-blue-200 backdrop-blur-md"
+                style={{ animationDelay: "0.24s" }}
+              >
+                <Sparkles className="h-3.5 w-3.5 text-[#A78BFA]" />
                 <span>AI-Powered Requirement Clarification System</span>
               </div>
 
-              <h1 className="text-4xl font-extrabold tracking-tight text-white sm:text-5xl lg:text-[3.4rem] lg:leading-[1.1]">
-                Turn Unclear Ideas Into{" "}
-                <span className="bg-gradient-to-r from-[#A78BFA] via-[#60A5FA] to-[#34D399] bg-clip-text text-transparent">
-                  Clear Project Briefs.
+              {/* Step 4: Word-by-word animated headline */}
+              <h1 className="text-4xl font-extrabold tracking-tight text-white sm:text-5xl lg:text-[3.4rem] lg:leading-[1.12]">
+                {HERO_HEADLINE_LEAD.map((word, idx) => (
+                  <React.Fragment key={word}>
+                    <span
+                      className="br-word-reveal"
+                      style={{ animationDelay: `${0.36 + idx * 0.11}s` }}
+                    >
+                      {word}
+                    </span>{" "}
+                  </React.Fragment>
+                ))}
+                <span>
+                  {HERO_HEADLINE_ACCENT.map((word, idx) => (
+                    <React.Fragment key={word}>
+                      <span
+                        className="br-word-reveal bg-gradient-to-r from-[#A78BFA] via-[#60A5FA] to-[#34D399] bg-clip-text text-transparent"
+                        style={{
+                          animationDelay: `${
+                            0.36 + (HERO_HEADLINE_LEAD.length + idx) * 0.11
+                          }s`,
+                        }}
+                      >
+                        {word}
+                      </span>
+                      {idx < HERO_HEADLINE_ACCENT.length - 1 ? " " : ""}
+                    </React.Fragment>
+                  ))}
                 </span>
               </h1>
 
-              <p className="max-w-xl text-base leading-relaxed text-slate-300 sm:text-lg">
+              {/* Step 5: Staggered fade-and-slide description & CTAs */}
+              <p
+                className="br-stagger-fade max-w-xl text-base leading-relaxed text-slate-300 sm:text-lg"
+                style={{ animationDelay: "1.05s" }}
+              >
                 Stop guessing what your clients want. Let AI identify missing
                 requirements, uncover unclear expectations and transform project
                 requests into actionable briefs.
               </p>
 
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 pt-1">
+              <div
+                className="br-stagger-fade flex flex-col sm:flex-row items-stretch sm:items-center gap-4 pt-1"
+                style={{ animationDelay: "1.22s" }}
+              >
                 <button
                   type="button"
                   onClick={() => onLaunchWorkspace("analyze")}
@@ -242,7 +573,10 @@ export default function LandingPage({
                 </button>
               </div>
 
-              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2 text-xs font-medium text-slate-300">
+              <div
+                className="br-stagger-fade flex flex-wrap items-center gap-x-6 gap-y-2 pt-2 text-xs font-medium text-slate-300"
+                style={{ animationDelay: "1.38s" }}
+              >
                 <span className="inline-flex items-center gap-1.5">
                   <ShieldCheck className="h-4 w-4 text-emerald-400" />
                   Zero fabricated assumptions
@@ -258,10 +592,20 @@ export default function LandingPage({
               </div>
             </div>
 
-            {/* Hero Right Transformation Visual */}
-            <div className="lg:col-span-6">
-              <div className="relative rounded-2xl border border-white/15 bg-white/[0.06] p-5 sm:p-6 shadow-2xl backdrop-blur-xl">
-                <div className="flex items-center justify-between border-b border-white/10 pb-3.5 mb-4">
+            {/* Step 6: Right-side AI preview with floating depth, animated highlights & subtle glow */}
+            <div className="lg:col-span-6 br-preview-enter">
+              <div className="br-preview-float relative rounded-2xl border border-white/15 bg-white/[0.06] p-5 sm:p-6 shadow-2xl shadow-violet-950/50 backdrop-blur-xl overflow-hidden">
+                {/* Visible sweeping AI light beam */}
+                <div
+                  className="br-scan-beam pointer-events-none absolute inset-y-0 left-0 w-1/3"
+                  style={{
+                    background:
+                      "linear-gradient(90deg, transparent 0%, rgba(167, 139, 250, 0.16) 50%, transparent 100%)",
+                  }}
+                  aria-hidden="true"
+                />
+
+                <div className="relative flex items-center justify-between border-b border-white/10 pb-3.5 mb-4">
                   <div className="flex items-center gap-2">
                     <span className="h-2.5 w-2.5 rounded-full bg-rose-400" />
                     <span className="h-2.5 w-2.5 rounded-full bg-amber-400" />
@@ -270,19 +614,19 @@ export default function LandingPage({
                       briefready-analyzer
                     </span>
                   </div>
-                  <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300 border border-emerald-400/30">
+                  <span className="br-chip-pulse rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300 border border-emerald-400/30">
                     Evidence Verified
                   </span>
                 </div>
 
-                {/* Client Input Card */}
-                <div className="rounded-xl border border-white/10 bg-[#10172A]/90 p-4 mb-4">
+                {/* Client Input Card with highlighted tokens */}
+                <div className="relative rounded-xl border border-white/10 bg-[#10172A]/90 p-4 mb-4">
                   <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
                     Raw Client Message
                   </div>
                   <p className="text-sm sm:text-base text-slate-100 leading-relaxed">
                     &ldquo;Build a{" "}
-                    <span className="rounded bg-amber-500/25 px-1.5 py-0.5 text-amber-200 border border-amber-400/40">
+                    <span className="br-chip-pulse rounded bg-amber-500/25 px-1.5 py-0.5 text-amber-200 border border-amber-400/40">
                       modern
                     </span>{" "}
                     <span className="rounded bg-emerald-500/25 px-1.5 py-0.5 text-emerald-200 border border-emerald-400/40">
@@ -293,7 +637,7 @@ export default function LandingPage({
                       payment functionality
                     </span>
                     . Complete it{" "}
-                    <span className="rounded bg-amber-500/25 px-1.5 py-0.5 text-amber-200 border border-amber-400/40">
+                    <span className="br-chip-pulse rounded bg-amber-500/25 px-1.5 py-0.5 text-amber-200 border border-amber-400/40">
                       ASAP
                     </span>
                     .&rdquo;
@@ -301,16 +645,19 @@ export default function LandingPage({
                 </div>
 
                 {/* Animated connector */}
-                <div className="flex items-center justify-center my-2">
-                  <div className="inline-flex items-center gap-2 rounded-full border border-[#7C3AED]/40 bg-[#7C3AED]/20 px-3 py-1 text-[11px] font-semibold text-violet-200">
+                <div className="relative flex items-center justify-center my-2">
+                  <div className="inline-flex items-center gap-2 rounded-full border border-[#7C3AED]/45 bg-[#7C3AED]/20 px-3 py-1 text-[11px] font-semibold text-violet-200 shadow-sm shadow-[#7C3AED]/25">
                     <Sparkles className="h-3 w-3 animate-spin" style={{ animationDuration: "6s" }} />
                     Classified into 3 Clarity Buckets
                   </div>
                 </div>
 
                 {/* 3 Output Buckets */}
-                <div className="grid gap-3 sm:grid-cols-3 mt-3">
-                  <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-3.5 transition-transform hover:-translate-y-0.5">
+                <div className="relative grid gap-3 sm:grid-cols-3 mt-3">
+                  <div
+                    className="br-stagger-fade rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-3.5 transition-all duration-300 hover:-translate-y-0.5 hover:border-emerald-400/50"
+                    style={{ animationDelay: "1.22s" }}
+                  >
                     <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-300 mb-2">
                       <CheckCircle2 className="h-4 w-4" />
                       CONFIRMED (2)
@@ -321,7 +668,10 @@ export default function LandingPage({
                     </ul>
                   </div>
 
-                  <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 p-3.5 transition-transform hover:-translate-y-0.5">
+                  <div
+                    className="br-stagger-fade rounded-xl border border-amber-400/30 bg-amber-500/10 p-3.5 transition-all duration-300 hover:-translate-y-0.5 hover:border-amber-400/50"
+                    style={{ animationDelay: "1.36s" }}
+                  >
                     <div className="flex items-center gap-1.5 text-xs font-bold text-amber-300 mb-2">
                       <AlertTriangle className="h-4 w-4" />
                       UNCLEAR (2)
@@ -332,7 +682,10 @@ export default function LandingPage({
                     </ul>
                   </div>
 
-                  <div className="rounded-xl border border-rose-400/30 bg-rose-500/10 p-3.5 transition-transform hover:-translate-y-0.5">
+                  <div
+                    className="br-stagger-fade rounded-xl border border-rose-400/30 bg-rose-500/10 p-3.5 transition-all duration-300 hover:-translate-y-0.5 hover:border-rose-400/50"
+                    style={{ animationDelay: "1.50s" }}
+                  >
                     <div className="flex items-center gap-1.5 text-xs font-bold text-rose-300 mb-2">
                       <XCircle className="h-4 w-4" />
                       MISSING (8)
@@ -345,7 +698,10 @@ export default function LandingPage({
                 </div>
 
                 {/* Brief Preview Pill */}
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs text-slate-300">
+                <div
+                  className="br-stagger-fade relative mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs text-slate-300"
+                  style={{ animationDelay: "1.64s" }}
+                >
                   <span>
                     Clarity Score: <strong className="text-amber-300">57/100</strong> · Timeline:{" "}
                     <strong className="text-amber-300">To be confirmed.</strong>
@@ -489,76 +845,177 @@ export default function LandingPage({
       </section>
 
       {/* 3. Core Features */}
-      <section id="features" className="py-20 bg-white border-y border-slate-200/70">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="mx-auto max-w-2xl text-center space-y-3">
-            <span className="inline-block rounded-full bg-violet-50 px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-[#7C3AED] border border-violet-200">
+      <section
+        id="features"
+        className="relative py-24 bg-[#080B12] text-white border-t border-white/[0.06] overflow-hidden"
+      >
+        <div
+          className="pointer-events-none absolute inset-x-0 top-0 h-72"
+          style={{
+            background:
+              "radial-gradient(ellipse 60% 55% at 50% 0%, rgba(124, 58, 237, 0.09), transparent 72%)",
+          }}
+          aria-hidden="true"
+        />
+
+        <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="mx-auto max-w-2xl text-center space-y-3.5">
+            <span className="inline-block rounded-full border border-violet-400/20 bg-violet-500/[0.08] px-3.5 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-violet-300">
               Core Features
             </span>
-            <h2 className="text-3xl font-extrabold tracking-tight text-[#10172A] sm:text-4xl">
+            <h2 className="text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
               Built for precision, transparency, and real workflows
             </h2>
+            <p className="text-sm sm:text-base text-slate-400 leading-relaxed">
+              Four targeted detection pillars paired with structured brief and clarification tools—without converting assumptions into facts.
+            </p>
           </div>
 
-          <div className="mt-14 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {[
-              {
-                icon: Layers,
-                title: "3-Way Requirement Classification",
-                desc: "Instantly separates Confirmed facts, Unclear expectations, and Missing scope with clear reasoning for every item.",
-                color: "text-[#7C3AED] bg-violet-50",
-              },
-              {
-                icon: Quote,
-                title: "Verified Verbatim Evidence",
-                desc: "Every Confirmed and Unclear card quotes the exact supporting phrase from the client message—zero hallucinated citations.",
-                color: "text-emerald-600 bg-emerald-50",
-              },
-              {
-                icon: ShieldCheck,
-                title: "Assumption-Free Project Brief",
-                desc: "Generates an 8-section structured brief from confirmed details only, marking every unresolved field 'To be confirmed.'",
-                color: "text-[#3B82F6] bg-blue-50",
-              },
-              {
-                icon: ClipboardCheck,
-                title: "Interactive Deliverables Checklist",
-                desc: "Turns confirmed deliverables into a trackable checklist with live completion progress and inline editing.",
-                color: "text-teal-600 bg-teal-50",
-              },
-              {
-                icon: HelpCircle,
-                title: "Prioritised Client Questions",
-                desc: "Generates crisp High, Medium, and Low priority questions tied directly to unclear and missing items, ready to paste to your client.",
-                color: "text-amber-600 bg-amber-50",
-              },
-              {
-                icon: Zap,
-                title: "Edit & One-Click Copy",
-                desc: "Edit the brief, deliverables, and questions directly in your session and copy individual items or entire sections cleanly.",
-                color: "text-indigo-600 bg-indigo-50",
-              },
-            ].map((feat) => {
-              const Icon = feat.icon;
-              return (
-                <div
-                  key={feat.title}
-                  className="group rounded-2xl border border-slate-200 bg-[#F8FAFC] p-7 transition-all hover:bg-white hover:border-[#7C3AED]/30 hover:shadow-lg"
-                >
+          {/* Four Detection Areas */}
+          <div className="mt-14">
+            <div className="mb-5 flex items-center justify-between gap-4">
+              <span className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-400">
+                Intelligent Detection Engine
+              </span>
+              <span className="hidden sm:inline-block text-xs text-slate-500">
+                Severity &amp; suggested action on every finding
+              </span>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {[
+                {
+                  num: "01",
+                  icon: SearchCheck,
+                  title: "Missing Requirements",
+                  desc: "Flags absent timelines, budget caps, API specs, compliance rules, and user roles before estimation begins.",
+                  meta: "Gap Detection",
+                  accent: "text-violet-300 bg-violet-500/10 border-violet-400/20",
+                },
+                {
+                  num: "02",
+                  icon: AlertTriangle,
+                  title: "Unclear Expectations",
+                  desc: "Pinpoints subjective styling, urgency phrasing ('ASAP'), and open-ended scope wording lacking measurable criteria.",
+                  meta: "Ambiguity Check",
+                  accent: "text-blue-300 bg-blue-500/10 border-blue-400/20",
+                },
+                {
+                  num: "03",
+                  icon: ShieldAlert,
+                  title: "Conflicting Requirements",
+                  desc: "Detects contradictions across timeline, budget, login rules, and platform constraints using verbatim quotes.",
+                  meta: "Conflict Analysis",
+                  accent: "text-violet-300 bg-violet-500/10 border-violet-400/20",
+                },
+                {
+                  num: "04",
+                  icon: MessageSquareWarning,
+                  title: "Potential Scope Creep",
+                  desc: "Compares new follow-up messages against the agreed baseline to surface added platforms, features, or tighter deadlines.",
+                  meta: "Scope Guard",
+                  accent: "text-blue-300 bg-blue-500/10 border-blue-400/20",
+                },
+              ].map((item) => {
+                const Icon = item.icon;
+                return (
                   <div
-                    className={`mb-4 inline-flex h-11 w-11 items-center justify-center rounded-xl ${feat.color} transition-transform group-hover:scale-110`}
+                    key={item.title}
+                    className="group rounded-2xl border border-white/[0.08] bg-white/[0.025] p-6 transition-all duration-200 hover:-translate-y-0.5 hover:border-violet-400/30 hover:bg-white/[0.045]"
                   >
-                    <Icon className="h-5 w-5" />
+                    <div className="mb-5 flex items-center justify-between">
+                      <div
+                        className={`inline-flex h-10 w-10 items-center justify-center rounded-xl border ${item.accent} transition-colors duration-200 group-hover:border-violet-400/40`}
+                      >
+                        <Icon className="h-[18px] w-[18px]" />
+                      </div>
+                      <span className="font-mono text-xs font-medium text-slate-500">
+                        {item.num}
+                      </span>
+                    </div>
+                    <div className="text-[11px] font-medium uppercase tracking-wider text-slate-400 mb-1.5">
+                      {item.meta}
+                    </div>
+                    <h3 className="text-base font-bold text-white tracking-tight mb-2">
+                      {item.title}
+                    </h3>
+                    <p className="text-[13.5px] leading-relaxed text-slate-400">
+                      {item.desc}
+                    </p>
                   </div>
-                  <h3 className="text-lg font-bold text-[#10172A] mb-2">
-                    {feat.title}
-                  </h3>
-                  <p className="text-sm leading-relaxed text-slate-600">
-                    {feat.desc}
-                  </p>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Core Workflow Features */}
+          <div className="mt-12 pt-10 border-t border-white/[0.06]">
+            <div className="mb-5">
+              <span className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-400">
+                Structured Delivery Workflow
+              </span>
+            </div>
+
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {[
+                {
+                  icon: Layers,
+                  title: "3-Way Requirement Classification",
+                  desc: "Instantly separates Confirmed facts, Unclear expectations, and Missing scope with clear reasoning for every item.",
+                  accent: "text-violet-300 bg-violet-500/10 border-violet-400/20",
+                },
+                {
+                  icon: Quote,
+                  title: "Verified Verbatim Evidence",
+                  desc: "Every Confirmed and Unclear card quotes the exact supporting phrase from the client message—zero hallucinated citations.",
+                  accent: "text-blue-300 bg-blue-500/10 border-blue-400/20",
+                },
+                {
+                  icon: ShieldCheck,
+                  title: "Assumption-Free Project Brief",
+                  desc: "Generates an 8-section structured brief from confirmed details only, marking every unresolved field 'To be confirmed.'",
+                  accent: "text-violet-300 bg-violet-500/10 border-violet-400/20",
+                },
+                {
+                  icon: ClipboardCheck,
+                  title: "Interactive Deliverables Checklist",
+                  desc: "Turns confirmed deliverables into a trackable checklist with live completion progress and inline editing.",
+                  accent: "text-blue-300 bg-blue-500/10 border-blue-400/20",
+                },
+                {
+                  icon: HelpCircle,
+                  title: "Prioritised Client Questions",
+                  desc: "Generates crisp High, Medium, and Low priority questions tied directly to unclear and missing items, ready to paste to your client.",
+                  accent: "text-violet-300 bg-violet-500/10 border-violet-400/20",
+                },
+                {
+                  icon: Zap,
+                  title: "Edit & One-Click Copy",
+                  desc: "Edit the brief, deliverables, and questions directly in your session and copy individual items or entire sections cleanly.",
+                  accent: "text-blue-300 bg-blue-500/10 border-blue-400/20",
+                },
+              ].map((feat) => {
+                const Icon = feat.icon;
+                return (
+                  <div
+                    key={feat.title}
+                    className="group rounded-2xl border border-white/[0.08] bg-white/[0.02] p-6 sm:p-7 transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-400/30 hover:bg-white/[0.04]"
+                  >
+                    <div
+                      className={`mb-4 inline-flex h-10 w-10 items-center justify-center rounded-xl border ${feat.accent} transition-transform duration-200 group-hover:scale-105`}
+                    >
+                      <Icon className="h-[18px] w-[18px]" />
+                    </div>
+                    <h3 className="text-base sm:text-[17px] font-bold text-white tracking-tight mb-2">
+                      {feat.title}
+                    </h3>
+                    <p className="text-sm leading-relaxed text-slate-400">
+                      {feat.desc}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
       </section>
@@ -876,6 +1333,7 @@ export default function LandingPage({
           </div>
         </div>
       </footer>
+      </div>
     </div>
   );
 }

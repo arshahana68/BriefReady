@@ -101,10 +101,12 @@ def _is_valid_answer_for_topic(topic: str, category: str, answer: str) -> bool:
     if c_lower == "budget" or any(
         k in t_lower for k in ("budget", "pricing", "engagement model")
     ):
-        # Reject pure vague adjectives unless accompanied by actual range/model
-        if re.match(r"^(?:cheap|affordable|low|minimal|flexible|tight)[\s.!?,]*$", answer.strip(), re.I):
+        # Reject flexible/qualitative budget wording unless accompanied by an actual concrete figure/billing model
+        if re.match(r"^(?:cheap|affordable|low|minimal|flexible|tight|open|negotiable|budget\s+is\s+flexible)[\s.!?,]*$", answer.strip(), re.I):
             return False
-        return bool(CONCRETE_BUDGET_PATTERN.search(answer)) or bool(re.search(r"\d", answer))
+        if re.search(r"\bflexible\b|\btbd\b|\bnegotiable\b", answer, re.I) and not CONCRETE_BUDGET_PATTERN.search(answer):
+            return False
+        return bool(CONCRETE_BUDGET_PATTERN.search(answer))
 
     return True
 

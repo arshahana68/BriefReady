@@ -49,10 +49,632 @@ GENERIC_ONLY_PRODUCTS = {
     "product",
 }
 
+NON_PRODUCT_DELIVERABLE_TERMS = {
+    "account",
+    "user account",
+    "log in",
+    "login",
+    "sign in",
+    "sign up",
+    "signup",
+    "required features",
+    "features",
+    "website completed",
+    "project completed",
+    "app completed",
+    "work completed",
+    "cost estimate",
+    "pricing estimate",
+    "design",
+    "layout",
+    "loading",
+}
+
+FLEXIBLE_BUDGET_RE = re.compile(
+    r"\b(?:"
+    r"(?:flexible|open|negotiable|rough|tentative|approx(?:imate)?|uncertain|undecided)\s+(?:project\s+)?budget|"
+    r"budget\s+(?:is|remains|can\s+be|will\s+be|seems)?\s*(?:flexible|open|negotiable|tbd|tbc|to\s+be\s+(?:confirmed|decided|determined)|unclear|not\s+fixed)|"
+    r"cheap|low[- ]budget|low[- ]cost|affordable|cost[- ]effective|tight\s+budget|budget[- ]friendly|reasonable\s+price"
+    r")\b",
+    flags=re.IGNORECASE,
+)
+
+NON_PROJECT_BUDGET_CONTEXT_RE = re.compile(
+    r"\b(?:"
+    r"shipping(?:\s+(?:fee|over|rate|cost))?|delivery\s+(?:fee|charge|over)|free\s+(?:shipping|delivery)\s+over|"
+    r"order\s+(?:value|minimum|total|above|over)|average\s+order|cart\s+(?:total|value)|"
+    r"per\s+(?!project\b|engagement\b|milestone\b|phase\b)[a-z]{2,24}|"
+    r"(?:product|item|unit|ticket|plan|subscription|tier|membership|registration|late|overdue|replacement)\s+(?:price|fee|charge|fine)|"
+    r"surcharge|copay|co[- ]pay|fare|toll|tariff|deposit|caution|dues|"
+    r"overdue|late\s+(?:fee|charge|fine)|currently\s+(?:spends?|pays?|charges?|costs?)|"
+    r"(?:hosting|domain|server|cloud|sms|email|api)\s+(?:cost|spend|fee|charge)|"
+    r"coupon|discount|promo|rebate|cashback|fine|fines|penalty|penalties|salary|tuition|commission|tax|"
+    r"revenue|gmv|arr|mrr|annual\s+sales|monthly\s+sales|worth\s+of|"
+    r"used\s+to\s+estimate|illustrative|for\s+example|sample\s+budget|sample\s+cost"
+    r")\b",
+    flags=re.IGNORECASE,
+)
+
+UNIT_RATE_SUFFIX_RE = re.compile(
+    r"^\s*(?:\([^)]{1,24}\)\s*)?(?:/\s*(?:day|wk|week|mo|month|yr|year|hr|hour|visit|trip|mile|km|book|copy|user|seat|item|student|patient|page|order|delivery|shipment|tx)\b|"
+    r"per\s+(?!project\b|engagement\b|milestone\b|phase\b)[a-z]{2,24}\b)",
+    flags=re.IGNORECASE,
+)
+
+UNAPPROVED_OR_TENTATIVE_BUDGET_RE = re.compile(
+    r"\b(?:"
+    r"not\s+(?:yet\s+)?(?:finalized|finalised|approved|confirmed|fixed|decided)|"
+    r"unapproved|unconfirmed|tentative|assumption|assumed|assume\b|"
+    r"could\s+be|might\s+be|may\s+be|placeholder|ballpark|rough|preliminary|indicative|illustrative|"
+    r"subject\s+to\s+approval|if\s+approved|reference\s+only|used\s+to\s+estimate|"
+    r"tbd|tbc|to\s+be\s+(?:confirmed|decided|approved|finalized|finalised)"
+    r")\b",
+    flags=re.IGNORECASE,
+)
+
+EXPLICIT_BUDGET_FRAME_RE = re.compile(
+    r"\b(?:"
+    r"(?:project\s+|total\s+|development\s+|build\s+|initial\s+|estimated\s+)?budget|"
+    r"(?:project|total|development|build)\s+cost|cost\s+(?:cap|ceiling|limit)|"
+    r"max(?:imum)?\s+spend|spend\s+cap|funding|allocated|allocation|"
+    r"fixed[- ]price|target\s+price"
+    r")\b",
+    flags=re.IGNORECASE,
+)
+
+_SOFT_WRAP_HEADING_OR_LABEL_RE = re.compile(
+    r"^(?:[-*•●▪◦]|\d+(?:\.\d+)*[.)]|#{1,6}\s+\S|table\s+\d|section\s+\d|\|)",
+    flags=re.IGNORECASE,
+)
+_SOFT_WRAP_INLINE_KV_RE = re.compile(
+    r"^[A-Za-z][A-Za-z\s/&]{1,36}(?::\s*|\s+-\s+)(?:\S.*)?$"
+)
+_ABBREV_LINE_END_RE = re.compile(
+    r"(?:\b(?:e\.g|i\.e|etc|vs|rs|mr|ms|mrs|dr|prof|fig|no|approx)\.|[,;\-(])$",
+    flags=re.IGNORECASE,
+)
+
+
+def unwrap_soft_line_wraps(raw_text: str) -> str:
+    """
+    Rejoin soft-wrapped PDF prose lines separated by a single newline while preserving
+    paragraph breaks, headings, list items, table rows, and Key: Value labels.
+    """
+    lines = (raw_text or "").splitlines()
+    out: List[str] = []
+    for raw_ln in lines:
+        st = raw_ln.strip()
+        if not st:
+            out.append("")
+            continue
+        if not out or not out[-1].strip():
+            out.append(st)
+            continue
+
+        prev = out[-1].strip()
+        prev_norm = re.sub(r"^(?:#{1,6}\s*|\d+(?:\.\d+)*[.)]\s*)", "", prev).rstrip(" :.-").lower()
+        curr_norm = re.sub(r"^(?:#{1,6}\s*|\d+(?:\.\d+)*[.)]\s*)", "", st).rstrip(" :.-").lower()
+
+        is_prev_structural = (
+            bool(_SOFT_WRAP_HEADING_OR_LABEL_RE.match(prev)) and prev.endswith(":")
+            or (len(prev) <= 80 and (prev_norm in _BLOCK_STOP_HEADINGS or prev_norm in _ACTIVE_SECTION_HEADINGS))
+            or prev.endswith(":")
+            or bool(METADATA_ONLY_LINE_RE.match(prev))
+            or "|" in prev
+        )
+        is_curr_structural = (
+            bool(_SOFT_WRAP_HEADING_OR_LABEL_RE.match(st))
+            or (len(st) <= 80 and (curr_norm in _BLOCK_STOP_HEADINGS or curr_norm in _ACTIVE_SECTION_HEADINGS))
+            or bool(METADATA_ONLY_LINE_RE.match(st))
+            or bool(_INLINE_ACTIVE_KEY_RE.match(st))
+            or bool(_SOFT_WRAP_INLINE_KV_RE.match(st))
+            or "|" in st
+        )
+        prev_ends_sentence = (
+            prev.endswith((".", "!", "?", ":"))
+            and not _ABBREV_LINE_END_RE.search(prev)
+        )
+
+        if not is_prev_structural and not is_curr_structural and not prev_ends_sentence:
+            if prev.endswith("-") and len(prev) >= 2 and prev[-2].isalpha() and st[0].islower():
+                out[-1] = prev[:-1] + st
+            else:
+                out[-1] = f"{prev} {st}"
+        else:
+            out.append(st)
+    return "\n".join(out)
+
+
+def _extract_immediate_clause(text: str, start: int, end: int) -> Tuple[str, str, str]:
+    """Return (clause_prefix, clause_suffix, full_clause) bounded by sentence/line delimiters."""
+    s = text or ""
+    clause_start = start
+    while clause_start > 0:
+        ch = s[clause_start - 1]
+        if ch in "\n;?!":
+            break
+        if ch == "." and not (
+            clause_start - 2 >= 0
+            and s[clause_start - 2].isdigit()
+            and clause_start < len(s)
+            and s[clause_start].isdigit()
+        ):
+            if s[max(0, clause_start - 3) : clause_start].lower() != "rs.":
+                break
+        clause_start -= 1
+
+    clause_end = end
+    while clause_end < len(s):
+        ch = s[clause_end]
+        if ch in "\n;?!":
+            break
+        if ch == "." and not (
+            clause_end - 1 >= 0
+            and s[clause_end - 1].isdigit()
+            and clause_end + 1 < len(s)
+            and s[clause_end + 1].isdigit()
+        ):
+            break
+        clause_end += 1
+
+    return s[clause_start:start], s[end:clause_end], s[clause_start:clause_end]
+
+DELIVERABLE_QUALITY_GENERIC_RE = re.compile(
+    r"^(?:website|web\s+site|site|app|application|software|system|platform|tool|project|"
+    r"solution|product|design|layout|account|log\s*in|login|cost\s+estimate|"
+    r"(?:website|project|app)\s+completed)$",
+    flags=re.IGNORECASE,
+)
+
+
+def _normalize_deliv_key(title: str) -> str:
+    tokens = re.findall(r"[a-z0-9]+", (title or "").lower())
+    return " ".join(tokens)
+
+
+def extract_explicit_project_budget(text: str) -> Optional[Tuple[str, float]]:
+    """
+    Extract an explicit numeric project budget (e.g. 'budget $6,000', '$200 budget', 'INR 50,000 budget')
+    while requiring budget framing and rejecting flexible/TBD/unapproved budgets, unit rates, fines, and sub-$25 amounts.
+    Returns (verbatim_evidence, approx_usd) or None.
+    """
+    scan_text = unwrap_soft_line_wraps(text or "")
+    pattern = re.compile(
+        r"(?:(?:project\s+)?budget\s*(?:is|of|around|approx(?:imately)?|under|max(?:imum)?|:)?\s*)?"
+        r"(?:([$€£])\s*(\d[\d,]*(?:\.\d+)?)\s*([kKmM])?|"
+        r"(₹|INR|Rs\.?)\s*(\d[\d,]*(?:\.\d+)?)\s*([kKmM])?|"
+        r"\b(USD|EUR|GBP)\s*(\d[\d,]*(?:\.\d+)?)\s*([kKmM])?)"
+        r"(?:\s+(?:fixed\s+)?budget)?",
+        flags=re.IGNORECASE,
+    )
+    for m in pattern.finditer(scan_text):
+        evidence = m.group(0).strip()
+        prefix, suffix, clause_text = _extract_immediate_clause(scan_text, m.start(), m.end())
+
+        # Reject unit-rate or recurring operational costs immediately (e.g. 'Rs. 5 per day', 'Rs. 500/month')
+        if UNIT_RATE_SUFFIX_RE.search(suffix):
+            continue
+
+        # Ignore an unrelated section label prefix before ':' unless the label itself explicitly denotes budget
+        if ":" in prefix:
+            label_part, clause_after_label = prefix.split(":", 1)
+            label_is_budget = bool(re.search(r"^(?:project\s+|total\s+|estimated\s+)?budget\b", label_part.strip(), flags=re.I))
+        else:
+            label_is_budget = False
+            clause_after_label = prefix
+
+        has_explicit_budget_word = label_is_budget or bool(
+            EXPLICIT_BUDGET_FRAME_RE.search(f"{clause_after_label} {evidence} {suffix[:45]}")
+        )
+        # Never treat an uncontextualized currency number inside prose/examples/fines as project budget
+        if not has_explicit_budget_word:
+            continue
+        # Never convert a flexible, unapproved, hypothetical, assumption, or TBD budget mention into a confirmed fixed budget
+        if FLEXIBLE_BUDGET_RE.search(prefix) and not re.search(r"\bunder\b|\bcap\b|\bfixed\b", prefix, flags=re.I):
+            continue
+        if UNAPPROVED_OR_TENTATIVE_BUDGET_RE.search(clause_text):
+            continue
+        if re.match(r"^\s*(?:to\s+be\s+confirmed|tbd|tbc|flexible|approx(?:imate(?:ly)?)?)\b", suffix, flags=re.I):
+            continue
+        # Reject unrelated pricing/shipping/fine/operational spend figures unless explicitly framed as the project budget
+        if NON_PROJECT_BUDGET_CONTEXT_RE.search(clause_text) and not re.search(
+            r"\b(?:project\s+|total\s+|development\s+)?budget\s*(?:is|of|capped\s+at|:|=)?\s*$",
+            clause_after_label,
+            flags=re.I,
+        ):
+            continue
+        # If text explicitly states "cost estimate" without saying project budget/cap, do not treat as budget constraint
+        if re.search(r"\bcost\s+estimate\b", prefix, flags=re.I) and not label_is_budget and "budget" not in clause_after_label.lower():
+            continue
+
+        val_usd: Optional[float] = None
+        if m.group(2):
+            val = float(m.group(2).replace(",", ""))
+            mult = m.group(3)
+            if mult and mult.lower() == "k":
+                val *= 1000
+            elif mult and mult.lower() == "m":
+                val *= 1_000_000
+            val_usd = val
+        elif m.group(5):
+            val = float(m.group(5).replace(",", ""))
+            mult = m.group(6)
+            if mult and mult.lower() == "k":
+                val *= 1000
+            elif mult and mult.lower() == "m":
+                val *= 1_000_000
+            val_usd = val / 83.0
+        elif m.group(8):
+            val = float(m.group(8).replace(",", ""))
+            mult = m.group(9)
+            if mult and mult.lower() == "k":
+                val *= 1000
+            elif mult and mult.lower() == "m":
+                val *= 1_000_000
+            val_usd = val
+
+        # Reject implausible micro-amounts (< $25 USD equivalent, e.g. Rs. 9 fines/fees) as software project budgets
+        if val_usd is None or val_usd < 25.0:
+            continue
+        return evidence, val_usd
+    return None
+
+METADATA_ONLY_LINE_RE = re.compile(
+    r"^\s*(?:[-*•]\s*)?(?:"
+    r"(?:"
+    r"author|authors|prepared\s+by|submitted\s+by|created\s+by|written\s+by|developed\s+by|done\s+by|"
+    r"team(?:\s+(?:members?|name|details))?|project\s+team|group\s+members?|members?|developers?|contributors?|"
+    r"(?:name\s+of\s+(?:the\s+)?)?students?|student\s+(?:name|details|id)|candidate\s+name|"
+    r"roll\s*(?:no\.?|number)|reg(?:ister|istration)?\.?\s*(?:no\.?|number|#)|"
+    r"enrol(?:l)?ment\s*(?:no\.?|number)|usn|hall\s+ticket|employee\s+id|member\s+id|"
+    r"batch|semester|branch|course|program|degree|academic\s+(?:year|session|details)|"
+    r"(?:project\s+|internal\s+|external\s+)?guide|guided\s+by|under\s+the\s+guidance\s+of|"
+    r"mentor(?:ed\s+by)?|supervisor|supervised\s+by|advisor|faculty|instructor|reviewer|"
+    r"institution|college(?:\s+name)?|university|school|department(?:\s+name)?|dept\.?|institute(?:\s+name)?|"
+    r"organization|company|client(?:\s+name)?|contact(?:\s+details?)?|email|phone|"
+    r"(?:document\s+|submission\s+)?date|date\s+of\s+submission|submitted\s+on|created\s+on|"
+    r"(?:doc(?:ument)?\s+)?version|doc(?:ument)?\s+id|ref(?:erence)?(?:\s+(?:id|no))?|confidentiality"
+    r")\s*[:\-]\s*.+"
+    r"|(?:prepared|submitted|created|written|developed|done|guided|mentored|supervised)\s+by\s+.+"
+    r"|under\s+the\s+guidance\s+of\s+.+"
+    r"|(?:department|dept\.?)\s+of\s+[a-z][^\n]+"
+    r")$",
+    flags=re.IGNORECASE | re.MULTILINE,
+)
+
+OUT_OF_SCOPE_SECTION_RE = re.compile(
+    r"\b(?:out\s+of\s+scope|not\s+included|not\s+in\s+scope|excluded(?:\s+features?)?|exclusions?|non[- ]scope)\s*[:\-]\s*[^\n]+",
+    flags=re.IGNORECASE,
+)
+
+FUTURE_OR_OPTIONAL_LINE_RE = re.compile(
+    r"\b(?:future\s+(?:scope|phase|phases|enhancements?|improvements?|plans?|updates?)|phase\s*(?:2|ii|two)|"
+    r"version\s*(?:2|two)|v2\b|later\s+phase|post[- ]launch|optional(?:\s+(?:features?|scope|requirements?))?|"
+    r"nice[- ]to[- ]have|bonus\s+features?)\s*[:\-]\s*[^\n]+",
+    flags=re.IGNORECASE,
+)
+
+_BLOCK_STOP_HEADINGS = {
+    "out of scope": "out_of_scope",
+    "not in scope": "out_of_scope",
+    "not included": "out_of_scope",
+    "excluded": "out_of_scope",
+    "excluded features": "out_of_scope",
+    "exclusions": "out_of_scope",
+    "non scope": "out_of_scope",
+    "future scope": "future",
+    "future phase": "future",
+    "future phases": "future",
+    "future enhancements": "future",
+    "future improvements": "future",
+    "future plans": "future",
+    "future updates": "future",
+    "phase 2": "future",
+    "phase ii": "future",
+    "version 2": "future",
+    "v2": "future",
+    "roadmap": "future",
+    "post launch": "future",
+    "optional": "optional",
+    "optional features": "optional",
+    "optional scope": "optional",
+    "optional requirements": "optional",
+    "nice to have": "optional",
+    "bonus features": "optional",
+    "suggested features": "optional",
+    "recommended features": "optional",
+    "recommendations": "optional",
+    "recommendation": "optional",
+    "database recommendation": "optional",
+    "technical recommendation": "optional",
+    "technical recommendations": "optional",
+    "architecture recommendation": "optional",
+    "suggested architecture": "optional",
+    "suggested stack": "optional",
+    "recommended stack": "optional",
+    "recommended technology": "optional",
+    "estimation notes": "non_scope",
+    "cost estimation": "non_scope",
+    "budget assumptions": "non_scope",
+    "budget assumption": "non_scope",
+    "cost assumptions": "non_scope",
+    "instructions": "non_scope",
+    "document instructions": "non_scope",
+    "guidelines": "non_scope",
+    "submission guidelines": "non_scope",
+    "sample": "non_scope",
+    "sample request": "non_scope",
+    "sample description": "non_scope",
+    "example": "non_scope",
+    "examples": "non_scope",
+    "unresolved questions": "non_scope",
+    "open questions": "non_scope",
+    "clarification questions": "non_scope",
+    "questions": "non_scope",
+    "assumptions": "non_scope",
+    "notes": "non_scope",
+    "references": "non_scope",
+    "appendix": "non_scope",
+    "team": "metadata",
+    "team members": "metadata",
+    "project team": "metadata",
+    "student details": "metadata",
+    "academic details": "metadata",
+    "submitted by": "metadata",
+    "prepared by": "metadata",
+    "guided by": "metadata",
+    "problem statement": "problem_statement",
+    "problem": "problem_statement",
+    "problems": "problem_statement",
+    "current problem": "problem_statement",
+    "current issues": "problem_statement",
+    "current system": "problem_statement",
+    "existing system": "problem_statement",
+    "existing challenges": "problem_statement",
+    "pain points": "problem_statement",
+    "challenges": "problem_statement",
+}
+
+_ACTIVE_SECTION_HEADINGS = {
+    "overview", "project overview", "executive summary", "summary", "introduction",
+    "background", "project description", "project details",
+    "proposed solution", "proposed system",
+    "proposed technology options", "proposed technology options not yet approved",
+    "proposed tech stack", "technology options", "tech options",
+    "suggested technologies", "recommended technologies", "candidate technologies",
+    "scope", "in scope", "project scope", "core scope", "current scope", "phase 1", "mvp",
+    "scope and functional requirements", "scope functional requirements",
+    "functional and non functional requirements", "functional non functional requirements",
+    "functional requirements", "functional requirement", "required features",
+    "requested features", "feature list", "key features", "core features",
+    "core requirements", "system requirements", "business requirements", "user requirements",
+    "deliverables", "expected deliverables", "deliverables list",
+    "objectives", "project objectives", "goals", "expectations", "design expectations",
+    "non functional requirements", "quality attributes",
+    "technical specifications", "technical specs", "technical requirements",
+    "tech stack", "technology stack", "technologies used", "tools and technologies",
+    "user roles", "roles", "target audience", "constraints", "timeline", "budget",
+    "budget and timeline", "timeline and budget", "deployment", "acceptance criteria",
+}
+
+_EXPLICIT_EXCLUSION_CLAUSE_RE = re.compile(
+    r"(?:"
+    r"\b(?:no|without|exclude|excluding|skip|omit|do\s+not\s+(?:include|add|build|implement|need)|don'?t\s+(?:include|add|build|need))\s+"
+    r"(?:a\s+|an\s+|any\s+|native\s+)?(?:(?!\b(?:while|but|although|though|however|yet|except|with)\b)[^.!?\n;,]){2,85}"
+    r"|\b[^.!?\n;,]{2,70}\s+(?:is|are)\s+(?:out\s+of\s+scope|not\s+(?:included|required|needed|needed\s+for\s+(?:v1|phase\s*1|mvp))|excluded)"
+    r")",
+    flags=re.IGNORECASE,
+)
+
+_INLINE_FUTURE_OR_OPTIONAL_SENTENCE_RE = re.compile(
+    r"\b(?:in\s+(?:phase\s*2|v2|version\s*2|the\s+future|later\s+phases?|future\s+updates?)|"
+    r"for\s+(?:phase\s*2|version\s*2|future\s+release)|later\s+(?:we\s+may|phases?\s+(?:can|will|may))|"
+    r"optionally|maybe|perhaps|if\s+possible|nice\s+to\s+have)\b[^.!?\n]*",
+    flags=re.IGNORECASE,
+)
+
+
+def _norm_sec_heading(raw_line: str) -> str:
+    cleaned = re.sub(r"^(?:#{1,6}\s*|\d+(?:\.\d+)*[.)]\s*|section\s+\d+\s*[:.\-]?\s*)", "", (raw_line or "").strip(), flags=re.I)
+    cleaned = cleaned.rstrip(" :.-")
+    return re.sub(r"[^a-z0-9]+", " ", cleaned.lower()).strip()
+
+
+_INLINE_ACTIVE_KEY_RE = re.compile(
+    r"^(?:[-*•]\s*)?(?:timeline|deadline|budget|deliverables?|overview|project\s+overview|scope|in\s+scope|"
+    r"tech(?:nical)?\s+(?:stack|requirements|specs?)|technologies(?:\s+used)?|user\s+roles?|roles?|constraints?|responsibilities)\s*[:\-]\s+\S",
+    flags=re.IGNORECASE,
+)
+
+
+def extract_scope_partitions(text: str) -> Tuple[str, str, str]:
+    """
+    Partition raw input into:
+      1) current_scope_text (active current-version requirements & context)
+      2) excluded_text (explicit out-of-scope sections/lines & negative exclusions)
+      3) future_or_optional_text (Phase 2 / future / optional / nice-to-have scope)
+    Reused across intelligence, dependency detection, feasibility, and missing checks.
+    """
+    current_lines: List[str] = []
+    excluded_parts: List[str] = []
+    future_optional_parts: List[str] = []
+
+    section_state = "active"
+    saw_blank = False
+
+    for raw_ln in unwrap_soft_line_wraps(text or "").splitlines():
+        st = raw_ln.strip()
+        if not st:
+            if section_state != "active":
+                saw_blank = True
+            current_lines.append("")
+            continue
+
+        if METADATA_ONLY_LINE_RE.match(st):
+            continue
+
+        norm_h = _norm_sec_heading(st)
+        is_short_heading = len(st) <= 80 and (
+            norm_h in _BLOCK_STOP_HEADINGS
+            or norm_h in _ACTIVE_SECTION_HEADINGS
+            or bool(re.match(r"^#{1,6}\s+\S", st))
+            or st.endswith(":")
+        )
+        if is_short_heading and norm_h in _BLOCK_STOP_HEADINGS:
+            section_state = _BLOCK_STOP_HEADINGS[norm_h]
+            saw_blank = False
+            continue
+        is_generic_active_heading = (
+            is_short_heading
+            and (
+                norm_h in _ACTIVE_SECTION_HEADINGS
+                or any(
+                    kw in norm_h
+                    for kw in (
+                        "scope",
+                        "functional",
+                        "requirement",
+                        "feature",
+                        "deliverable",
+                        "objective",
+                        "overview",
+                        "solution",
+                        "role",
+                        "timeline",
+                        "budget",
+                        "constraint",
+                        "architecture",
+                        "technical",
+                        "technology",
+                    )
+                )
+            )
+            and not any(neg in norm_h for neg in ("out of scope", "excluded", "exclusion", "future", "phase 2", "optional", "assumption"))
+        )
+        if is_generic_active_heading:
+            section_state = "active"
+            saw_blank = False
+            current_lines.append(raw_ln)
+            continue
+
+        if section_state != "active":
+            is_bullet_or_short = bool(re.match(r"^(?:[-*•]|\d+[.)])\s+", st)) or len(st.split()) <= 6
+            if _INLINE_ACTIVE_KEY_RE.match(st) or (saw_blank and not is_bullet_or_short):
+                section_state = "active"
+                saw_blank = False
+            else:
+                if section_state == "out_of_scope":
+                    excluded_parts.append(st)
+                elif section_state in ("future", "optional"):
+                    future_optional_parts.append(st)
+                continue
+
+        # Handle inline labeled Out-of-Scope / Future / Optional directives on single lines
+        line_working = raw_ln
+        for oos_m in OUT_OF_SCOPE_SECTION_RE.finditer(line_working):
+            excluded_parts.append(oos_m.group(0).strip())
+        line_working = OUT_OF_SCOPE_SECTION_RE.sub("", line_working)
+
+        for fut_m in FUTURE_OR_OPTIONAL_LINE_RE.finditer(line_working):
+            future_optional_parts.append(fut_m.group(0).strip())
+        line_working = FUTURE_OR_OPTIONAL_LINE_RE.sub("", line_working)
+
+        for fut_sent in _INLINE_FUTURE_OR_OPTIONAL_SENTENCE_RE.finditer(line_working):
+            future_optional_parts.append(fut_sent.group(0).strip())
+        line_working = _INLINE_FUTURE_OR_OPTIONAL_SENTENCE_RE.sub("", line_working)
+
+        for ex_m in _EXPLICIT_EXCLUSION_CLAUSE_RE.finditer(line_working):
+            excluded_parts.append(ex_m.group(0).strip())
+
+        cleaned_ln = line_working.strip() if line_working == raw_ln else line_working.strip(" ,;")
+        if cleaned_ln:
+            current_lines.append(cleaned_ln)
+
+    return (
+        "\n".join(current_lines).strip(),
+        "\n".join(excluded_parts).strip(),
+        "\n".join(future_optional_parts).strip(),
+    )
+
+
+def strip_exclusion_phrases(text: str) -> str:
+    """Remove negative/exclusion clauses before running missing/dependency triggers so exclusions don't become Missing."""
+    return _EXPLICIT_EXCLUSION_CLAUSE_RE.sub(" ", text or "")
+
+
+def _strip_non_scope_text(text: str) -> str:
+    """Remove administrative metadata, out-of-scope blocks/clauses, future/optional blocks, instructions & samples."""
+    current_scope, _, _ = extract_scope_partitions(text)
+    return current_scope
+
+
+def extract_explicit_platforms(
+    text: str,
+    evidence_finder: Optional[Callable[[str, Optional[str]], Optional[str]]] = None,
+) -> List[Tuple[str, str]]:
+    """
+    Identify distinct delivery platform families strictly from current active scope with explicit verbatim evidence.
+    Never double-counts synonyms (e.g. 'website' + 'web app' = 1 'web' platform) or counts excluded/future platforms.
+    """
+    current_scope, _, _ = extract_scope_partitions(text)
+    non_negated = strip_exclusion_phrases(current_scope)
+    if not non_negated.strip():
+        return []
+
+    found: List[Tuple[str, str]] = []
+    platform_rules: List[Tuple[str, str]] = [
+        (
+            "web",
+            r"\b(?:web\s*site|site|web\s+app(?:lication)?|web\s+portal|portal|"
+            r"web[- ]based(?:\s+(?:system|portal|platform|app(?:lication)?|solution))?|"
+            r"progressive\s+web\s+app|\bpwa\b|shopify|wordpress|e-commerce|ecommerce|online\s+store(?:front)?)\b",
+        ),
+        ("ios", r"\b(?:ios\s+app(?:lication)?|iphone\s+app|ipad\s+app|ios)\b"),
+        ("android", r"\b(?:android\s+app(?:lication)?|android)\b"),
+        ("desktop", r"\b(?:desktop\s+app(?:lication)?|windows\s+app|mac(?:os)?\s+app|electron\s+app)\b"),
+    ]
+    for family, pat in platform_rules:
+        m = re.search(pat, non_negated, flags=re.IGNORECASE)
+        if not m:
+            continue
+        ev = evidence_finder(text, m.group(0)) if evidence_finder else m.group(0)
+        if ev:
+            found.append((family, ev))
+
+    families_present = {fam for fam, _ in found}
+    if "ios" not in families_present and "android" not in families_present:
+        m_mob = re.search(
+            r"\b(?:mobile\s+app(?:lication)?|native\s+mobile(?:\s+app)?|cross[- ]platform\s+mobile)\b",
+            non_negated,
+            flags=re.IGNORECASE,
+        )
+        if m_mob:
+            ev = evidence_finder(text, m_mob.group(0)) if evidence_finder else m_mob.group(0)
+            if ev:
+                found.append(("mobile", ev))
+
+    if not found:
+        m_api = re.search(
+            r"\b(?:rest\s+api|graphql\s+api|backend\s+(?:service|api|system)|microservice|cli\s+tool|command[- ]line\s+tool)\b",
+            non_negated,
+            flags=re.IGNORECASE,
+        )
+        if m_api:
+            ev = evidence_finder(text, m_api.group(0)) if evidence_finder else m_api.group(0)
+            if ev:
+                found.append(("backend_or_cli", ev))
+
+    return found
+
+
 PLATFORM_KEYWORDS = (
     r"\b(?:website|web\s+app(?:lication)?|web\s+portal|portal|ios\s+app|android\s+app|"
     r"mobile\s+app|desktop\s+app|saas|progressive\s+web\s+app|pwa|shopify|wordpress|"
-    r"react|next\.?js|vue|angular|flutter|react\s+native|fastapi|django|node\.?js)\b"
+    r"rest\s+api|graphql\s+api|api\s+service|microservice|backend\s+service|cli\s+tool|command[- ]line|"
+    r"chrome\s+extension|browser\s+extension|cloud|aws|azure|gcp|google\s+cloud|docker|kubernetes|"
+    r"html5?|css3?|xampp|wamp|lamp|apache|nginx|"
+    r"react|next\.?js|vue|angular|flutter|react\s+native|fastapi|django|flask|node\.?js|"
+    r"java|spring\s+boot|\.net|asp\.net|golang|go\b|php|laravel|ruby\s+on\s+rails|swift|kotlin)\b"
 )
 
 AUDIENCE_IMPLIED_DOMAINS = (
@@ -76,6 +698,19 @@ AUDIENCE_IMPLIED_DOMAINS = (
     "subscriber",
     "member",
     "admin",
+    "manager",
+    "analyst",
+    "operator",
+    "courier",
+    "driver",
+    "tenant",
+    "landlord",
+    "recruiter",
+    "candidate",
+    "trainer",
+    "researcher",
+    "reviewer",
+    "client",
 )
 
 
@@ -102,29 +737,47 @@ def compute_clarity_score(
     Compute a deterministic 0-100 clarity score across 7 weighted dimensions
     strictly from verified analysis artifacts (never randomized).
     """
-    lower = (signal_corpus or original_request).lower()
+    lower = _strip_non_scope_text(signal_corpus or original_request).lower()
     factors: List[ClarityFactor] = []
     recommendations: List[str] = []
 
+    non_meta_confirmed = [
+        item for item in confirmed if (item.category or "").lower() != "metadata"
+    ]
     confirmed_deliverables = [
-        item for item in confirmed if (item.category or "").lower() in {"deliverable", "project type"}
+        item for item in non_meta_confirmed if (item.category or "").lower() in {"deliverable", "project type"}
     ]
     confirmed_features = [
-        item for item in confirmed if (item.category or "").lower() == "feature"
+        item for item in non_meta_confirmed if (item.category or "").lower() in {"feature", "non-functional"}
     ]
     confirmed_tech = [
-        item for item in confirmed if (item.category or "").lower() == "technical"
+        item for item in non_meta_confirmed if (item.category or "").lower() == "technical"
     ]
     confirmed_audience = [
-        item for item in confirmed if item.name.lower().startswith("target audience:")
+        item
+        for item in non_meta_confirmed
+        if item.name.lower().startswith("target audience:")
+        or (item.category or "").lower() == "user role"
     ]
     confirmed_constraints = _clean_tbc_list(project_brief.constraints)
     brief_tech = _clean_tbc_list(project_brief.technical_requirements)
 
     # 1. Product / Project Definition (max 20)
-    if confirmed_deliverables:
+    qualifying_prod_deliverables = [
+        d
+        for d in confirmed_deliverables
+        if d.name.strip().lower() not in NON_PRODUCT_DELIVERABLE_TERMS
+        and not DELIVERABLE_QUALITY_GENERIC_RE.match(d.name.strip())
+    ]
+    if qualifying_prod_deliverables:
+        prod_score = 20
+        prod_status = "Clear"
+        prod_detail = f"Specific product defined ({qualifying_prod_deliverables[0].name})."
+    elif confirmed_deliverables:
         all_generic = all(
-            d.name.strip().lower() in GENERIC_ONLY_PRODUCTS for d in confirmed_deliverables
+            d.name.strip().lower() in GENERIC_ONLY_PRODUCTS
+            or d.name.strip().lower() in NON_PRODUCT_DELIVERABLE_TERMS
+            for d in confirmed_deliverables
         )
         if not all_generic:
             prod_score = 20
@@ -140,7 +793,7 @@ def compute_clarity_score(
             recommendations.append(
                 "Clarify the specific business domain or purpose of the product (e.g., B2B SaaS, retail storefront, internal portal)."
             )
-    elif confirmed:
+    elif non_meta_confirmed:
         prod_score = 8
         prod_status = "Partial"
         prod_detail = "Core product type is only implied rather than explicitly defined."
@@ -150,9 +803,9 @@ def compute_clarity_score(
     else:
         prod_score = 0
         prod_status = "Missing"
-        prod_detail = "No explicit product or project definition found."
+        prod_detail = "Insufficient requirement evidence: no explicit product, software goal, or functional deliverable was found."
         recommendations.append(
-            "Provide a clear statement of the primary product or system to be delivered."
+            "Provide a clear statement of the primary product, target users, and functional requirements (beyond header metadata)."
         )
     factors.append(
         ClarityFactor(
@@ -219,7 +872,7 @@ def compute_clarity_score(
     if confirmed_audience:
         aud_score = 10
         aud_status = "Clear"
-        aud_detail = f"Explicit audience identified ({confirmed_audience[0].name.replace('Target Audience: ', '')})."
+        aud_detail = f"Explicit audience/roles identified ({confirmed_audience[0].name.replace('Target Audience: ', '').replace('User Role: ', '')})."
     elif has_implied_domain:
         aud_score = 5
         aud_status = "Partial"
@@ -247,13 +900,21 @@ def compute_clarity_score(
     # 4. Platform Specification (max 15)
     has_platform_keyword = bool(re.search(PLATFORM_KEYWORDS, lower))
     has_tech = len(confirmed_tech) > 0 or len(brief_tech) > 0
+    has_unclear_tech = any((u.category or "").lower() == "technical" for u in unclear)
     has_responsive_only = any(
         k in lower for k in ["mobile-friendly", "mobile friendly", "responsive"]
     )
-    if has_platform_keyword and has_tech:
+    if has_platform_keyword and has_tech and not has_unclear_tech:
         plat_score = 15
         plat_status = "Clear"
         plat_detail = "Both target platform and technical stack/integrations are explicitly specified."
+    elif has_platform_keyword and has_unclear_tech:
+        plat_score = 9
+        plat_status = "Partial"
+        plat_detail = "Target platform is stated, but proposed technology options remain unapproved."
+        recommendations.append(
+            "Select and approve one concrete technology stack instead of keeping multiple unconfirmed options."
+        )
     elif has_platform_keyword or has_tech:
         plat_score = 10
         plat_status = "Partial"
@@ -286,14 +947,18 @@ def compute_clarity_score(
     )
 
     # 5. Budget Clarity (max 10)
-    has_numeric_budget = any(
-        "budget" in c.lower() or bool(re.search(r"[$₹€£]\s*\d", c))
+    explicit_budget_info = extract_explicit_project_budget(_strip_non_scope_text(signal_corpus or original_request))
+    has_clarified_budget = any(
+        ("budget" in c.lower() or bool(re.search(r"[$₹€£]\s*\d", c)))
+        and not FLEXIBLE_BUDGET_RE.search(c)
+        and not UNAPPROVED_OR_TENTATIVE_BUDGET_RE.search(c)
         for c in confirmed_constraints
-    ) or bool(
-        re.search(r"[$₹€£]\s*\d|\b(?:USD|INR|EUR|GBP|Rs\.?)\s*\d", lower, flags=re.IGNORECASE)
     )
-    has_vague_budget = bool(
-        re.search(r"\b(?:cheap|low\s+budget|affordable|cost[- ]effective|tight\s+budget)\b", lower)
+    has_numeric_budget = bool(explicit_budget_info) or has_clarified_budget
+    has_vague_budget = (
+        bool(FLEXIBLE_BUDGET_RE.search(lower))
+        or bool(UNAPPROVED_OR_TENTATIVE_BUDGET_RE.search(signal_corpus or original_request))
+        or any((u.category or "").lower() == "budget" for u in unclear)
     )
     if has_numeric_budget:
         bud_score = 10
@@ -302,7 +967,7 @@ def compute_clarity_score(
     elif has_vague_budget:
         bud_score = 3
         bud_status = "Unclear"
-        bud_detail = "Budget expectations were hinted qualitatively without an actual price range."
+        bud_detail = "Budget expectations are flexible or qualitative without an actual price range."
         recommendations.append(
             "Confirm a concrete budget range or fixed-price ceiling before estimating scope."
         )
@@ -354,33 +1019,67 @@ def compute_clarity_score(
         )
     )
 
-    # 7. Deliverable Clarity (max 15)
-    deliv_count = len(deliverables)
+    # 7. Deliverable Clarity (max 15) — evaluate deliverable quality, specificity & uniqueness (never raw fragment count)
+    unique_valid_deliverables: List[DeliverableItem] = []
+    seen_deliv_keys: set[str] = set()
+    for d in deliverables:
+        title_clean = (d.title or "").strip()
+        d_key = _normalize_deliv_key(title_clean)
+        if not d_key or d_key in seen_deliv_keys:
+            continue
+        if title_clean.lower() in NON_PRODUCT_DELIVERABLE_TERMS or title_clean.endswith("?"):
+            continue
+        seen_deliv_keys.add(d_key)
+        unique_valid_deliverables.append(d)
+
+    concrete_deliverables = [
+        d for d in unique_valid_deliverables if not DELIVERABLE_QUALITY_GENERIC_RE.match(d.title.strip())
+    ]
+    deliv_count = len(unique_valid_deliverables)
+    concrete_count = len(concrete_deliverables)
     has_open_ended = bool(
         re.search(r"\b(?:etc\.?|and\s+more|and\s+so\s+on|similar\s+features)\b", lower)
     )
-    if deliv_count >= 3 and not has_open_ended:
+    has_scope_unclear = any((u.category or "").lower() == "scope" for u in unclear)
+
+    if concrete_count >= 2 and not has_open_ended and not has_scope_unclear:
         del_score = 15
         del_status = "Clear"
-        del_detail = f"{deliv_count} concrete deliverables extracted from explicit client statements."
-    elif deliv_count >= 1:
-        del_score = 12 if deliv_count >= 2 else 8
-        if has_open_ended:
-            del_score = max(4, del_score - 3)
-            del_status = "Unclear"
-            del_detail = f"{deliv_count} deliverable(s) identified, but open-ended wording leaves final scope unbounded."
-            recommendations.append(
-                "Lock down a definitive Version 1 deliverables list to eliminate open-ended phrasing."
-            )
+        del_detail = f"{concrete_count} distinct, non-generic deliverables verified from explicit statements."
+    elif concrete_count == 1:
+        if len(confirmed_features) >= 3 and not has_open_ended and not has_scope_unclear:
+            del_score = 13
+            del_status = "Clear"
+            del_detail = f"Primary deliverable ({concrete_deliverables[0].title}) defined with {len(confirmed_features)} supporting requirements."
+        elif len(confirmed_features) >= 2 and not has_open_ended:
+            del_score = 11
+            del_status = "Partial"
+            del_detail = f"Primary deliverable ({concrete_deliverables[0].title}) identified; acceptance criteria and secondary deliverables remain to be confirmed."
         else:
-            del_status = "Partial" if deliv_count == 1 else "Clear"
-            del_detail = f"{deliv_count} explicit deliverable(s) identified; secondary deliverables remain unspecified."
+            del_score = 8
+            del_status = "Partial"
+            del_detail = f"Single primary deliverable identified ({concrete_deliverables[0].title}); detailed breakdown remains to be confirmed."
+    elif deliv_count >= 1:
+        del_score = 5
+        del_status = "Unclear"
+        del_detail = f"{deliv_count} deliverable(s) listed, but wording is generic or lacks specific product boundaries."
+        recommendations.append(
+            "Define concrete, specific deliverables instead of generic terms like 'website' or 'app'."
+        )
     else:
         del_score = 0
         del_status = "Missing"
         del_detail = "No concrete deliverables could be confirmed."
         recommendations.append(
             "Define concrete, measurable deliverables for project completion."
+        )
+
+    if (has_open_ended or has_scope_unclear) and del_score >= 7:
+        del_score = max(4, del_score - 3)
+        del_status = "Unclear"
+        del_detail = f"{max(concrete_count, deliv_count)} deliverable(s) identified, but open-ended wording leaves final scope unbounded."
+        recommendations.append(
+            "Lock down a definitive Version 1 deliverables list to eliminate open-ended phrasing."
         )
     factors.append(
         ClarityFactor(
@@ -393,6 +1092,29 @@ def compute_clarity_score(
     )
 
     overall_score = max(0, min(100, sum(f.score for f in factors)))
+
+    has_critical_clarity_blockers = (
+        prod_status != "Clear"
+        or feat_score < 14
+        or plat_status in ("Missing", "Unclear")
+        or has_unclear_tech
+        or bud_status != "Clear"
+        or time_status != "Clear"
+        or del_status in ("Missing", "Unclear")
+        or len(unclear) >= 2
+    )
+
+    if overall_score >= 80 and has_critical_clarity_blockers:
+        overall_score = min(overall_score, 78)
+
+    missing_high_count = sum(1 for m in missing if m.severity == "High")
+    if (
+        overall_score >= 60
+        and bud_status != "Clear"
+        and time_status != "Clear"
+        and (has_unclear_tech or len(unclear) >= 2 or missing_high_count >= 5)
+    ):
+        overall_score = min(overall_score, 58)
 
     if overall_score >= 80:
         grade = "Ready"
@@ -460,42 +1182,10 @@ def _extract_low_budget_evidence(text: str) -> Optional[Tuple[str, float]]:
     Detect very limited numeric budgets (approx < $1,000 USD equivalent or < ₹25,000 INR).
     Returns (verbatim_evidence, usd_approx) or None.
     """
-    m = re.search(
-        r"(?:budget\s*(?:is|of|:)?\s*)?(?:([$€£])\s*(\d[\d,]*(?:\.\d+)?)\s*([kKmM])?|(₹|INR|Rs\.?)\s*(\d[\d,]*(?:\.\d+)?)\s*([kKmM])?|\b(USD|EUR|GBP)\s*(\d[\d,]*(?:\.\d+)?)\s*([kKmM])?)(?:\s+budget)?",
-        text,
-        flags=re.IGNORECASE,
-    )
-    if not m:
+    budget_info = extract_explicit_project_budget(text)
+    if not budget_info:
         return None
-
-    evidence = m.group(0).strip()
-    if m.group(2):
-        val = float(m.group(2).replace(",", ""))
-        mult = m.group(3)
-        if mult and mult.lower() == "k":
-            val *= 1000
-        elif mult and mult.lower() == "m":
-            val *= 1_000_000
-        usd_approx = val
-    elif m.group(5):
-        val = float(m.group(5).replace(",", ""))
-        mult = m.group(6)
-        if mult and mult.lower() == "k":
-            val *= 1000
-        elif mult and mult.lower() == "m":
-            val *= 1_000_000
-        usd_approx = val / 83.0
-    elif m.group(8):
-        val = float(m.group(8).replace(",", ""))
-        mult = m.group(9)
-        if mult and mult.lower() == "k":
-            val *= 1000
-        elif mult and mult.lower() == "m":
-            val *= 1_000_000
-        usd_approx = val
-    else:
-        return None
-
+    evidence, usd_approx = budget_info
     if usd_approx < 1000:
         return evidence, usd_approx
     return None
@@ -527,6 +1217,7 @@ def detect_conflicts(
     requirements can reasonably coexist. Every conflict includes verbatim evidence.
     """
     text = original_request
+    active_text = _strip_non_scope_text(original_request)
     conflicts: List[ConflictItem] = []
 
     def add_conflict(
@@ -556,17 +1247,20 @@ def detect_conflicts(
             )
         )
 
-    # Complex scope markers
+    # Positive current-scope text (excludes metadata, Out-of-Scope/Future/Optional blocks, and negative 'no/without X' phrases)
+    positive_active = strip_exclusion_phrases(active_text)
+
+    # Complex scope markers (evaluated on positive non-excluded scope text)
     large_scope_match = re.search(
         r"\b(?:multi[- ]vendor\s+marketplace|marketplace|e-commerce|ecommerce|erp|crm|"
         r"saas\s+platform|social\s+network|student\s+management\s+system|booking\s+platform|"
         r"full[- ]stack\s+platform|multi[- ]platform)\b",
-        text,
+        positive_active,
         flags=re.IGNORECASE,
     )
-    multi_platform = bool(re.search(r"\bios\b", text, re.I) and re.search(r"\bandroid\b", text, re.I))
+    multi_platform = bool(re.search(r"\bios\b", positive_active, re.I) and re.search(r"\bandroid\b", positive_active, re.I))
     complex_module_count = len(deliverables) + len(
-        [c for c in confirmed if (c.category or "").lower() == "feature"]
+        [c for c in confirmed if (c.category or "").lower() in {"feature", "non-functional"}]
     )
     is_complex_scope = bool(large_scope_match or multi_platform or complex_module_count >= 5)
 
@@ -577,7 +1271,7 @@ def detect_conflicts(
         scope_evidence = deliverables[0].evidence or deliverables[0].title
 
     # 1. Large Project Scope vs Extremely Short Timeline
-    short_tl = _extract_short_timeline_evidence(text)
+    short_tl = _extract_short_timeline_evidence(positive_active)
     if short_tl and is_complex_scope and scope_evidence:
         tl_ev, days = short_tl
         add_conflict(
@@ -596,7 +1290,7 @@ def detect_conflicts(
         )
 
     # 2. Complex Platform Requirements vs Very Limited Budget
-    low_budget = _extract_low_budget_evidence(text)
+    low_budget = _extract_low_budget_evidence(positive_active)
     if low_budget and is_complex_scope and scope_evidence:
         budget_ev, _ = low_budget
         add_conflict(
@@ -614,22 +1308,22 @@ def detect_conflicts(
             suggested_action="Present an MVP-only option or obtain written budget adjustment approval before scoping full features.",
         )
 
-    # 3. Authentication / Private Dashboards vs No Login
+    # 3. Authentication / Private Dashboards vs No Login (positive requirements only in positive_active)
     no_login_match = re.search(
         r"\b(?:no\s+login|without\s+login|no\s+auth(?:entication)?|without\s+auth(?:entication)?|"
         r"no\s+sign[- ]?(?:in|up)|no\s+user\s+accounts?|public\s+access\s+only)\b",
-        text,
+        active_text,
         flags=re.IGNORECASE,
     )
     auth_requested_match = re.search(
         r"(?<!no\s)(?<!without\s)\b(?:authentication|login|sign[- ]?in|user\s+accounts?|oauth|sso)\b",
-        text,
+        positive_active,
         flags=re.IGNORECASE,
     )
     private_dash_match = re.search(
         r"\b(?:private\s+(?:user\s+)?dashboards?|personal\s+dashboards?|admin\s+dashboards?|"
         r"client\s+portal|student\s+portal|member\s+portal|user\s+dashboards?|private\s+data)\b",
-        text,
+        positive_active,
         flags=re.IGNORECASE,
     )
 
@@ -673,13 +1367,13 @@ def detect_conflicts(
     # 4. Contradictory Static/No-Backend vs Dynamic Server Features
     static_match = re.search(
         r"\b(?:static\s+(?:html\s+)?(?:website|site|page)|html\s+only|no\s+backend|without\s+(?:a\s+)?backend|no\s+database)\b",
-        text,
+        active_text,
         flags=re.IGNORECASE,
     )
     dynamic_match = re.search(
         r"\b(?:payment\s+functionality|payments?|checkout|login|authentication|database|"
         r"real[- ]time\s+chat|attendance\s+tracking|user\s+accounts?|admin\s+dashboard|e-commerce|marketplace)\b",
-        text,
+        positive_active,
         flags=re.IGNORECASE,
     )
     if static_match and dynamic_match:
@@ -700,12 +1394,12 @@ def detect_conflicts(
     # 5. Offline-Only vs Online-Dependent Features
     offline_match = re.search(
         r"\b(?:offline\s+only|completely\s+offline|no\s+internet(?:\s+required)?)\b",
-        text,
+        active_text,
         flags=re.IGNORECASE,
     )
     online_match = re.search(
         r"\b(?:online\s+payments?|payment\s+gateway|stripe|razorpay|paypal|cloud\s+sync|real[- ]time\s+chat)\b",
-        text,
+        positive_active,
         flags=re.IGNORECASE,
     )
     if offline_match and online_match:
@@ -725,7 +1419,7 @@ def detect_conflicts(
     # 6. Single-Page Constraint vs Heavy Multi-Module System
     one_page_match = re.search(
         r"\b(?:single[- ]page\s+(?:website|site)|one[- ]page\s+(?:website|site))\b",
-        text,
+        active_text,
         flags=re.IGNORECASE,
     )
     if one_page_match and large_scope_match:
@@ -742,9 +1436,18 @@ def detect_conflicts(
             suggested_action="Confirm site structure (multi-page app vs. landing page) before building navigation.",
         )
 
-    # 7. Exclusive Platform Constraint vs Conflicting Target Platform
-    web_only_match = re.search(r"\b(?:web[- ]only|browser[- ]only|desktop[- ]only)\b", text, flags=re.IGNORECASE)
-    native_mobile_match = re.search(r"\b(?:ios\s+app|android\s+app|native\s+mobile(?:\s+app)?|mobile\s+app)\b", text, flags=re.IGNORECASE)
+    # 7. Exclusive Platform Constraint vs Conflicting Target Platform (including Mobile vs Desktop-Only)
+    web_only_match = re.search(r"\b(?:web[- ]only|browser[- ]only|desktop[- ]only)\b", active_text, flags=re.IGNORECASE)
+    native_mobile_match = re.search(
+        r"\b(?:ios\s+app|android\s+app|native\s+mobile(?:\s+app)?|mobile\s+app)\b",
+        active_text,
+        flags=re.IGNORECASE,
+    )
+    mobile_exp_match = re.search(
+        r"\b(?:mobile[- ]first|mobile\s+experience|mobile\s+brows(?:ing|ers?)|mobile\s+devices?|mobile\s+users?|smartphones?)\b",
+        active_text,
+        flags=re.IGNORECASE,
+    )
     if web_only_match and native_mobile_match:
         add_conflict(
             title="Web/Desktop-Only Constraint vs. Mobile App Deliverable",
@@ -758,16 +1461,49 @@ def detect_conflicts(
             ),
             suggested_action="Confirm target delivery platforms (responsive web vs. native iOS/Android) before technical setup.",
         )
+    elif web_only_match and mobile_exp_match and "desktop" in web_only_match.group(0).lower():
+        add_conflict(
+            title="Mobile-First Experience vs. Desktop-Only Constraint",
+            severity="Medium",
+            raw_evidence=[mobile_exp_match.group(0), web_only_match.group(0)],
+            explanation=(
+                f"The request emphasizes '{mobile_exp_match.group(0)}' while also imposing a '{web_only_match.group(0)}' restriction, creating a potential device-support tension across modules."
+            ),
+            suggested_question=(
+                f"Should '{web_only_match.group(0)}' apply strictly to administrative views while keeping customer workflows '{mobile_exp_match.group(0)}', or must all interfaces work on mobile?"
+            ),
+            suggested_action="Confirm which modules require mobile responsiveness versus strict desktop-only access.",
+        )
+
+    mobile_only_match = re.search(r"\b(?:mobile[- ]only|app[- ]only)\b", active_text, flags=re.IGNORECASE)
+    desktop_req_match = re.search(
+        r"\b(?:desktop\s+(?:app(?:lication)?|version|experience|support|dashboard)|web\s+portal)\b",
+        active_text,
+        flags=re.IGNORECASE,
+    )
+    if mobile_only_match and desktop_req_match:
+        add_conflict(
+            title="Mobile-Only Constraint vs. Desktop Deliverable",
+            severity="High",
+            raw_evidence=[mobile_only_match.group(0), desktop_req_match.group(0)],
+            explanation=(
+                f"The request states '{mobile_only_match.group(0)}' while also asking for '{desktop_req_match.group(0)}'."
+            ),
+            suggested_question=(
+                f"Should delivery be restricted to '{mobile_only_match.group(0)}', or should '{desktop_req_match.group(0)}' be built as well?"
+            ),
+            suggested_action="Clarify whether desktop/web views are in scope before UI/API planning.",
+        )
 
     # 8. Guest/Anonymous-Only Constraint vs Personalized/Subscription Features
     anon_only_match = re.search(
         r"\b(?:anonymous\s+only|guest\s+(?:checkout\s+)?only|no\s+registration|without\s+registration)\b",
-        text,
+        active_text,
         flags=re.IGNORECASE,
     )
     personalized_match = re.search(
         r"\b(?:subscriptions?|recurring\s+billing|order\s+history|saved\s+(?:profiles?|addresses?|preferences?)|role[- ]based)\b",
-        text,
+        positive_active,
         flags=re.IGNORECASE,
     )
     if anon_only_match and personalized_match:
@@ -787,12 +1523,12 @@ def detect_conflicts(
     # 9. Zero Third-Party Policy vs External Services/Gateways
     no_third_party_match = re.search(
         r"\b(?:no\s+third[- ]party(?:\s+(?:apis?|services?|tools?|integrations?))?|zero\s+external\s+apis?|100%\s+in[- ]house)\b",
-        text,
+        active_text,
         flags=re.IGNORECASE,
     )
     external_svc_match = re.search(
         r"\b(?:stripe|razorpay|paypal|twilio|sendgrid|google\s+analytics|oauth|shopify)\b",
-        text,
+        positive_active,
         flags=re.IGNORECASE,
     )
     if no_third_party_match and external_svc_match:
@@ -812,12 +1548,12 @@ def detect_conflicts(
     # 10. Incompatible Dual Timelines (short urgency vs long/flexible schedule)
     long_tl_match = re.search(
         r"\b(?:\d+\s+months?|flexible\s+timeline|no\s+rush|not\s+urgent|next\s+year|q[34]\s+\d{4})\b",
-        text,
+        active_text,
         flags=re.IGNORECASE,
     )
     urgent_tl_match = re.search(
         r"\b(?:asap|immediately|overnight|by\s+tomorrow|within\s+[1-5]\s+days?|three[- ]day\s+deadline)\b",
-        text,
+        active_text,
         flags=re.IGNORECASE,
     )
     if long_tl_match and urgent_tl_match:
@@ -833,6 +1569,89 @@ def detect_conflicts(
             ),
             suggested_action="Separate immediate MVP milestones from later phased dates with written client sign-off.",
         )
+
+    # 11. On-Premise / Local-Only Hosting vs Cloud Infrastructure
+    on_prem_match = re.search(
+        r"\b(?:on[- ]premise\s+only|local\s+server\s+only|no\s+cloud(?:\s+(?:hosting|storage))?|air[- ]gapped)\b",
+        active_text,
+        flags=re.IGNORECASE,
+    )
+    cloud_match = re.search(
+        r"\b(?:aws|azure|google\s+cloud|gcp|vercel|netlify|heroku|cloud[- ]hosted|cloud\s+sync|multi[- ]tenant\s+saas)\b",
+        positive_active,
+        flags=re.IGNORECASE,
+    )
+    if on_prem_match and cloud_match:
+        add_conflict(
+            title="On-Premise Constraint vs. Cloud Infrastructure",
+            severity="High",
+            raw_evidence=[on_prem_match.group(0), cloud_match.group(0)],
+            explanation=(
+                f"'{on_prem_match.group(0)}' restricts hosting to local/on-premise servers, contradicting '{cloud_match.group(0)}'."
+            ),
+            suggested_question=(
+                f"Should the solution deploy strictly '{on_prem_match.group(0)}', or is '{cloud_match.group(0)}' permitted?"
+            ),
+            suggested_action="Confirm deployment boundary (strict on-premise vs. cloud hosting) before environment setup.",
+        )
+
+    # 12. Zero-Tracking Privacy Policy vs Analytics / Behavior Tracking
+    no_track_match = re.search(
+        r"\b(?:no\s+tracking|zero\s+analytics|no\s+analytics|no\s+cookies|zero\s+telemetry)\b",
+        active_text,
+        flags=re.IGNORECASE,
+    )
+    analytics_match = re.search(
+        r"\b(?:google\s+analytics|mixpanel|amplitude|hotjar|user\s+tracking|behavior\s+analytics|telemetry)\b",
+        positive_active,
+        flags=re.IGNORECASE,
+    )
+    if no_track_match and analytics_match:
+        add_conflict(
+            title="No-Tracking Policy vs. Analytics Integration",
+            severity="Medium",
+            raw_evidence=[no_track_match.group(0), analytics_match.group(0)],
+            explanation=(
+                f"'{no_track_match.group(0)}' conflicts with collecting telemetry via '{analytics_match.group(0)}'."
+            ),
+            suggested_question=(
+                f"Should '{analytics_match.group(0)}' be omitted to uphold '{no_track_match.group(0)}', or enabled with consent?"
+            ),
+            suggested_action="Confirm cookie/analytics policy and remove conflicting telemetry scripts if disallowed.",
+        )
+
+    # 13. Explicit Out-of-Scope Exclusion vs Requested Inclusion
+    exclusion_clause_matches = list(OUT_OF_SCOPE_SECTION_RE.finditer(text))
+    if exclusion_clause_matches:
+        exclusion_concepts = [
+            (r"\b(?:mobile\s+app|android|ios)\b", "mobile app"),
+            (r"\b(?:payment|checkout|stripe|razorpay|paypal|billing)\b", "payment integration"),
+            (r"\b(?:admin\s+(?:panel|portal|dashboard))\b", "admin dashboard"),
+            (r"\b(?:chatbot|ai\s+assistant)\b", "AI chatbot"),
+            (r"\b(?:analytics|reporting)\b", "analytics / reporting"),
+            (r"\b(?:multi[- ]language|localization|i18n)\b", "multi-language support"),
+        ]
+        for ex_match in exclusion_clause_matches:
+            ex_text = ex_match.group(0)
+            for concept_re, concept_label in exclusion_concepts:
+                ex_hit = re.search(concept_re, ex_text, flags=re.IGNORECASE)
+                if not ex_hit:
+                    continue
+                inc_hit = re.search(concept_re, active_text, flags=re.IGNORECASE)
+                if inc_hit and inc_hit.group(0).strip().lower() not in ex_text.lower():
+                    add_conflict(
+                        title=f"Excluded vs. Requested Capability ({concept_label.title()})",
+                        severity="High",
+                        raw_evidence=[ex_match.group(0).strip(), inc_hit.group(0).strip()],
+                        explanation=(
+                            f"One section excludes '{ex_hit.group(0)}' ('{ex_match.group(0).strip()}'), "
+                            f"while another section requests '{inc_hit.group(0).strip()}'."
+                        ),
+                        suggested_question=(
+                            f"Is {concept_label} strictly out of scope for Version 1, or required in the deliverable?"
+                        ),
+                        suggested_action=f"Reconcile conflicting sections so {concept_label} is either formally included or excluded.",
+                    )
 
     return conflicts
 
@@ -881,7 +1700,7 @@ DEPENDENCY_RULES: List[Tuple[str, str, str, str, str, str]] = [
         r"\b(?:rbac|role[- ]based|roles\s+and\s+permissions|permissions\s+matrix)\b",
     ),
     (
-        r"\b(?:file\s+upload|image\s+upload|photo\s+upload|image\s+gallery|media\s+upload|upload\s+documents?)\b",
+        r"\b(?:file\s+upload|image\s+upload|photo\s+upload|document\s+upload|notice\s+upload|media\s+upload|image\s+gallery|upload\s+(?:files?|images?|photos?|documents?|notices?|media|pdfs?)|\w+\s+upload)\b",
         "Media / file uploads",
         "Cloud storage, file size limits & MIME validation",
         "Infrastructure",
@@ -929,10 +1748,27 @@ def detect_missing_dependencies(
 ) -> List[MissingDependencyItem]:
     """
     Identify *potential* missing technical/operational dependencies triggered by
-    explicitly requested capabilities. Always marked is_confirmed=False.
+    explicitly requested current-scope capabilities. Always marked is_confirmed=False.
+    Never emits dependencies for explicitly excluded or deferred capabilities.
     """
     results: List[MissingDependencyItem] = []
     seen_deps = set()
+    current_scope, excluded_text, _ = extract_scope_partitions(original_request)
+    active_request = strip_exclusion_phrases(current_scope)
+    excl_lower = excluded_text.lower()
+
+    dep_exclusion_guards = {
+        "rbac": r"\b(?:rbac|role[- ]based|permissions?|roles?)\b",
+        "password recovery": r"\b(?:login|auth(?:entication)?|accounts?|password(?:\s+recovery|\s+reset)?)\b",
+        "session management": r"\b(?:login|auth(?:entication)?|accounts?|sessions?)\b",
+        "cloud storage": r"\b(?:cloud\s+storage|file\s+uploads?|image\s+uploads?|photo\s+uploads?|uploads?|gallery)\b",
+        "payment gateway": r"\b(?:payments?|checkout|billing|stripe|razorpay|paypal|paid)\b",
+        "refund workflow": r"\b(?:payments?|checkout|billing|e-commerce|ecommerce|orders?)\b",
+        "spam protection": r"\b(?:contact\s+form|inquiry\s+form|forms?|email\s+routing)\b",
+        "tax, shipping rules": r"\b(?:shipping|tax|inventory|e-commerce|ecommerce)\b",
+        "notification delivery": r"\b(?:notifications?|alerts?|reminders?|attendance\s+tracking)\b",
+        "pagination": r"\b(?:search|filter(?:ing)?|categories)\b",
+    }
 
     for (
         trigger_pattern,
@@ -942,19 +1778,22 @@ def detect_missing_dependencies(
         rationale,
         already_covered_pattern,
     ) in DEPENDENCY_RULES:
-        m = re.search(trigger_pattern, original_request, flags=re.IGNORECASE)
+        m = re.search(trigger_pattern, active_request, flags=re.IGNORECASE)
         if not m:
             continue
-        if re.search(already_covered_pattern, original_request, flags=re.IGNORECASE):
+        if re.search(already_covered_pattern, active_request, flags=re.IGNORECASE):
             continue
-        if dep_title.lower() in seen_deps:
+        dep_low = dep_title.lower()
+        if any(k in dep_low and re.search(pat, excl_lower) for k, pat in dep_exclusion_guards.items()):
+            continue
+        if dep_low in seen_deps:
             continue
 
-        verified_source = evidence_finder(original_request, m.group(0))
+        verified_source = evidence_finder(active_request, m.group(0)) or evidence_finder(original_request, m.group(0))
         if not verified_source:
             continue
 
-        seen_deps.add(dep_title.lower())
+        seen_deps.add(dep_low)
         results.append(
             MissingDependencyItem(
                 id=f"dep-{len(results) + 1}",
@@ -972,41 +1811,7 @@ def detect_missing_dependencies(
 
 def _extract_budget_usd_approx(text: str) -> Optional[Tuple[str, float]]:
     """Extract numeric budget and approximate USD value if explicitly stated."""
-    m = re.search(
-        r"(?:budget\s*(?:is|of|:)?\s*)?(?:([$€£])\s*(\d[\d,]*(?:\.\d+)?)\s*([kKmM])?|"
-        r"(₹|INR|Rs\.?)\s*(\d[\d,]*(?:\.\d+)?)\s*([kKmM])?|"
-        r"\b(USD|EUR|GBP)\s*(\d[\d,]*(?:\.\d+)?)\s*([kKmM])?)(?:\s+budget)?",
-        text,
-        flags=re.IGNORECASE,
-    )
-    if not m:
-        return None
-    evidence = m.group(0).strip()
-    if m.group(2):
-        val = float(m.group(2).replace(",", ""))
-        mult = m.group(3)
-        if mult and mult.lower() == "k":
-            val *= 1000
-        elif mult and mult.lower() == "m":
-            val *= 1_000_000
-        return evidence, val
-    if m.group(5):
-        val = float(m.group(5).replace(",", ""))
-        mult = m.group(6)
-        if mult and mult.lower() == "k":
-            val *= 1000
-        elif mult and mult.lower() == "m":
-            val *= 1_000_000
-        return evidence, val / 83.0
-    if m.group(8):
-        val = float(m.group(8).replace(",", ""))
-        mult = m.group(9)
-        if mult and mult.lower() == "k":
-            val *= 1000
-        elif mult and mult.lower() == "m":
-            val *= 1_000_000
-        return evidence, val
-    return None
+    return extract_explicit_project_budget(text)
 
 
 def _extract_duration_days_approx(text: str) -> Optional[Tuple[str, int]]:
@@ -1047,30 +1852,32 @@ def compute_feasibility_analysis(
 ) -> FeasibilityAnalysis:
     """
     Deterministic advisory feasibility & risk evaluation derived strictly from
-    verified requirements, explicit constraints, conflicts, and identified gaps.
-    Never fabricates budgets/deadlines or makes delivery commitments.
+    verified current-scope requirements, explicit constraints, conflicts, and identified gaps.
+    Never fabricates budgets/deadlines, counts excluded/future platforms, or inflates advisory risks.
     """
     effective_text = signal_corpus or original_request
-    lower = effective_text.lower()
+    active_effective_text = strip_exclusion_phrases(_strip_non_scope_text(effective_text)) or effective_text
+    lower = active_effective_text.lower()
 
-    # 1. Complexity Indicators
-    platform_matches = set(
-        m.group(0).lower()
-        for m in re.finditer(
-            r"\b(?:website|web\s+app(?:lication)?|web\s+portal|ios\s+app|android\s+app|mobile\s+app|desktop\s+app|ios|android|shopify|wordpress)\b",
-            lower,
-        )
-    )
-    platform_count = max(1, len(platform_matches)) if platform_matches else 0
+    # 1. Complexity Indicators — count only distinct explicit current-scope platforms & canonical integration families
+    explicit_platforms = extract_explicit_platforms(effective_text, evidence_finder)
+    distinct_platforms = {fam for fam, _ in explicit_platforms}
+    platform_count = len(distinct_platforms)
 
-    integration_matches = set(
-        m.group(0).lower()
-        for m in re.finditer(
-            r"\b(?:payment\s+functionality|payments?|stripe|razorpay|paypal|oauth|sso|otp|crm|erp|email|sms|push\s+notifications|api|webhook|ai|llm|machine\s+learning|chatbot|analytics)\b",
-            lower,
-        )
-    )
-    integration_count = len(integration_matches)
+    integration_families: set[str] = set()
+    integration_family_patterns: List[Tuple[str, str]] = [
+        ("payments", r"\b(?:payment\s+functionality|payments?|checkout|billing|stripe|razorpay|paypal)\b"),
+        ("auth_provider", r"\b(?:oauth|sso|otp|auth0)\b"),
+        ("email_or_sms", r"\b(?:sms|twilio|sendgrid|push\s+notifications?)\b"),
+        ("crm_erp", r"\b(?:crm|erp)\b"),
+        ("external_api", r"\b(?:third[- ]party\s+api|external\s+api|webhooks?)\b"),
+        ("ai_ml", r"\b(?:ai|artificial\s+intelligence|machine\s+learning|ml\s+model|llm|chatbot|rag)\b"),
+        ("analytics", r"\b(?:google\s+analytics|analytics|reporting\s+module)\b"),
+    ]
+    for fam_name, fam_pat in integration_family_patterns:
+        if re.search(fam_pat, lower):
+            integration_families.add(fam_name)
+    integration_count = len(integration_families)
 
     missing_critical_categories = {"timeline", "budget", "scope", "security", "integrations", "technical"}
     missing_critical_count = sum(
@@ -1080,7 +1887,7 @@ def compute_feasibility_analysis(
 
     has_large_domain = bool(
         re.search(
-            r"\b(?:multi[- ]vendor|marketplace|e-commerce|ecommerce|erp|crm|saas\s+platform|social\s+network|student\s+management\s+system|ai\s+platform|ai\s+application)\b",
+            r"\b(?:multi[- ]vendor|marketplace|enterprise\s+erp|multi[- ]tenant\s+saas|social\s+network|ai\s+platform|ai\s+application)\b",
             lower,
         )
     )
@@ -1091,12 +1898,13 @@ def compute_feasibility_analysis(
         )
     )
     has_realtime_or_multi_platform = bool(
-        (re.search(r"\bios\b", lower) and re.search(r"\bandroid\b", lower))
+        ("ios" in distinct_platforms and "android" in distinct_platforms)
+        or len(distinct_platforms) >= 2
         or re.search(r"\b(?:real[- ]time|live\s+chat|video\s+streaming|multi[- ]tenant)\b", lower)
     )
 
     complexity_points = (
-        len(deliverables)
+        min(len(deliverables), 5)
         + integration_count * 2
         + (4 if has_large_domain else 0)
         + (3 if has_ai_complexity else 0)
@@ -1104,7 +1912,7 @@ def compute_feasibility_analysis(
         + (2 if platform_count >= 2 else 0)
     )
 
-    if has_large_domain or has_ai_complexity or has_realtime_or_multi_platform or complexity_points >= 8:
+    if has_large_domain or has_ai_complexity or has_realtime_or_multi_platform or complexity_points >= 9:
         scope_tier = "Large"
     elif complexity_points >= 5 or len(deliverables) >= 4 or integration_count >= 1:
         scope_tier = "Moderate"
@@ -1207,8 +2015,10 @@ def compute_feasibility_analysis(
 
     # 3. Budget Risk
     budget_info = _extract_budget_usd_approx(effective_text)
-    has_vague_budget = bool(
-        re.search(r"\b(?:cheap|low\s+budget|affordable|cost[- ]effective|tight\s+budget)\b", lower)
+    has_vague_budget = (
+        bool(FLEXIBLE_BUDGET_RE.search(lower))
+        or bool(UNAPPROVED_OR_TENTATIVE_BUDGET_RE.search(effective_text))
+        or any((u.category or "").lower() == "budget" for u in unclear)
     )
     if budget_info:
         b_ev, usd_val = budget_info
@@ -1325,28 +2135,34 @@ def compute_feasibility_analysis(
             else "Straightforward implementation scope with low technical ambiguity."
         )
 
-    # 5. Dependency Risk
-    has_high_impact_dep = any(
-        d.category in {"Security", "Integrations", "Infrastructure"}
-        for d in missing_dependencies
-    )
-    if potential_dependency_count >= 4 or (scope_tier == "Large" and potential_dependency_count >= 2):
+    # 5. Dependency Risk (advisory suggestions must not exaggerate straightforward scopes into High risk)
+    high_impact_deps = [
+        d for d in missing_dependencies if d.category in {"Security", "Integrations", "Infrastructure"}
+    ]
+    has_high_impact_dep = len(high_impact_deps) > 0
+    if potential_dependency_count >= 6 or (scope_tier == "Large" and len(high_impact_deps) >= 4):
         dep_level = "High"
+        dep_examples = ", ".join(d.potential_dependency for d in missing_dependencies[:3])
         dep_summary = (
-            f"{potential_dependency_count} potential unconfirmed dependencies (e.g., auth recovery, payment webhooks, RBAC, storage) affect scope."
+            f"{potential_dependency_count} potential advisory dependencies (unconfirmed: {dep_examples}) affect scope."
+            if dep_examples
+            else f"{potential_dependency_count} potential unconfirmed advisory dependencies affect scope."
         )
         add_risk(
             title="Multiple Unconfirmed Technical & Operational Dependencies",
-            severity="High" if potential_dependency_count >= 4 else "Medium",
+            severity="High" if potential_dependency_count >= 6 else "Medium",
             raw_evidence=[d.evidence for d in missing_dependencies if d.evidence][:3],
             explanation=dep_summary,
             recommended_action="Review advisory dependencies with the client to confirm which items belong in Version 1.",
         )
         next_steps.append("Confirm payment, authentication, storage, and third-party integration dependencies.")
-    elif potential_dependency_count >= 3 or (has_high_impact_dep and scope_tier != "Small") or (scope_tier == "Small" and potential_dependency_count >= 3):
+    elif potential_dependency_count >= 3 or (len(high_impact_deps) >= 2 and scope_tier != "Small"):
         dep_level = "Medium"
+        dep_examples = ", ".join(d.potential_dependency for d in missing_dependencies[:2])
         dep_summary = (
-            f"{potential_dependency_count} implied dependency area(s) require client confirmation before implementation."
+            f"{potential_dependency_count} implied advisory dependency area(s) (e.g., {dep_examples}) to confirm before implementation."
+            if dep_examples
+            else f"{potential_dependency_count} implied advisory dependency area(s) require client confirmation before implementation."
         )
         add_risk(
             title="Implied Dependencies Require Confirmation",
@@ -1369,7 +2185,7 @@ def compute_feasibility_analysis(
     high_count = sum(1 for lvl in dim_levels if lvl == "High")
     medium_count = sum(1 for lvl in dim_levels if lvl == "Medium")
 
-    if high_count >= 1 or len(conflicts) >= 1 or (scope_tier == "Large" and missing_critical_count >= 4):
+    if high_count >= 1 or len(conflicts) >= 1 or (scope_tier == "Large" and missing_critical_count >= 5):
         overall_risk = "High"
     elif medium_count >= 2 or (medium_count >= 1 and missing_critical_count >= 3):
         overall_risk = "Medium"
@@ -1454,11 +2270,28 @@ def compute_acceptance_recommendation(
     has_confirmed_timeline = not _is_tbc(project_brief.timeline)
     has_confirmed_constraints = len(_clean_tbc_list(project_brief.constraints)) > 0
 
+    prod_factor = next((f for f in clarity_score.factors if f.dimension == "Product Definition"), None)
+    feat_factor = next((f for f in clarity_score.factors if f.dimension == "Feature Specificity"), None)
+    has_substantive_scope = bool(
+        (prod_factor and prod_factor.score > 0)
+        or (feat_factor and feat_factor.score > 0)
+        or _clean_tbc_list(project_brief.deliverables)
+    )
+
     # 1. Determine acceptance decision
+    # Insufficient evidence check: do not force acceptance when no real scope was confirmed
+    if not has_substantive_scope:
+        decision = "High Risk"
+        headline = "High Risk — Insufficient project requirements to confirm scope"
+        rationale = (
+            f"Clarity score is {clarity_score.overall_score}/100 with no confirmed functional "
+            "requirements or project deliverables. Supplied text appears to contain only "
+            "administrative metadata or non-specific statements."
+        )
     # High Risk fires on active high-severity conflicts, severely underspecified
     # requests (clarity < 40), or High feasibility risk paired with conflicts,
     # low clarity (< 55), or ambiguous expressions blocking safe scoping.
-    if (
+    elif (
         has_high_conflict
         or clarity_score.overall_score < 40
         or (

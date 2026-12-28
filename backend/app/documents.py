@@ -4,8 +4,17 @@ import re
 import zipfile
 from typing import Callable, List, Optional, Tuple
 
-from docx import Document as DocxDocument
-from pypdf import PdfReader
+try:
+    from docx import Document as DocxDocument
+except ImportError:  # pragma: no cover - handled cleanly at extraction time
+    DocxDocument = None  # type: ignore[assignment]
+
+try:
+    from pypdf import PdfReader
+    from pypdf.errors import DependencyError as PdfDependencyError
+except ImportError:  # pragma: no cover - handled cleanly at extraction time
+    PdfReader = None  # type: ignore[assignment]
+    PdfDependencyError = None  # type: ignore[assignment]
 
 from .schemas import (
     DocumentFileType,
@@ -36,8 +45,12 @@ ALLOWED_MIME_TYPES = {
     "txt": {
         "text/plain",
         "text/markdown",
+        "text/x-markdown",
+        "text/csv",
+        "text/tab-separated-values",
         "application/txt",
         "application/octet-stream",
+        "binary/octet-stream",
         "",
     },
 }
@@ -67,7 +80,18 @@ def _normalize_extracted_text(raw_text: str) -> str:
     return normalized.strip()
 
 
+def _is_missing_pdf_crypto_error(exc: Exception) -> bool:
+    if PdfDependencyError is not None and isinstance(exc, PdfDependencyError):
+        return True
+    return "cryptography" in str(exc).lower()
+
+
 def _extract_pdf_bytes(filename: str, data: bytes) -> Tuple[str, int]:
+    if PdfReader is None:
+        raise DocumentExtractionError(
+            "PDF extraction dependency (pypdf) is not available on the server.",
+            status_code=500,
+        )
     if not data.lstrip().startswith(b"%PDF"):
         raise DocumentExtractionError(
             f"'{filename}' is not a valid PDF document (invalid file header).",
@@ -86,20 +110,41 @@ def _extract_pdf_bytes(filename: str, data: bytes) -> Tuple[str, int]:
             except DocumentExtractionError:
                 raise
             except Exception as exc:
+                if _is_missing_pdf_crypto_error(exc):
+                    raise DocumentExtractionError(
+                        f"'{filename}' uses AES encryption, which requires cryptography (pypdf[crypto]) on the server.",
+                        status_code=422,
+                    ) from exc
                 raise DocumentExtractionError(
                     f"'{filename}' is encrypted and could not be unlocked.",
                     status_code=422,
                 ) from exc
 
-        page_count = len(reader.pages)
+        pages = list(reader.pages)
+        page_count = len(pages)
         pages_text: List[str] = []
-        for page in reader.pages:
-            txt = page.extract_text() or ""
+        failed_pages = 0
+        for page in pages:
+            try:
+                txt = page.extract_text() or ""
+            except Exception as exc:
+                if _is_missing_pdf_crypto_error(exc):
+                    raise DocumentExtractionError(
+                        f"'{filename}' uses AES encryption, which requires cryptography (pypdf[crypto]) on the server.",
+                        status_code=422,
+                    ) from exc
+                failed_pages += 1
+                continue
             if txt.strip():
                 pages_text.append(txt.strip())
 
         combined = _normalize_extracted_text("\n\n".join(pages_text))
         if not combined or len(combined) < 3:
+            if failed_pages > 0:
+                raise DocumentExtractionError(
+                    f"Failed to read PDF '{filename}': unreadable page content or unsupported encoding.",
+                    status_code=422,
+                )
             raise DocumentExtractionError(
                 f"No readable text could be extracted from '{filename}' "
                 "(it may be an image-only scanned PDF or empty document).",
@@ -109,13 +154,76 @@ def _extract_pdf_bytes(filename: str, data: bytes) -> Tuple[str, int]:
     except DocumentExtractionError:
         raise
     except Exception as exc:
+        if _is_missing_pdf_crypto_error(exc):
+            raise DocumentExtractionError(
+                f"'{filename}' uses AES encryption, which requires cryptography (pypdf[crypto]) on the server.",
+                status_code=422,
+            ) from exc
         raise DocumentExtractionError(
             f"Failed to read PDF '{filename}': file appears corrupted or unsupported.",
             status_code=422,
         ) from exc
 
 
+def _append_docx_container_text(container, chunks: List[str]) -> None:
+    """Extract non-empty paragraphs and deduplicated table rows from a DOCX container."""
+    for para in getattr(container, "paragraphs", ()):
+        txt = (para.text or "").strip()
+        if txt:
+            chunks.append(txt)
+
+    for table in getattr(container, "tables", ()):
+        for row in table.rows:
+            seen_cells = []
+            for cell in row.cells:
+                cell_txt = re.sub(r"\s+", " ", (cell.text or "").strip())
+                if cell_txt and (not seen_cells or seen_cells[-1] != cell_txt):
+                    seen_cells.append(cell_txt)
+            if seen_cells:
+                chunks.append(" | ".join(seen_cells))
+
+
+def _extract_docx_textbox_lines(root_element) -> List[str]:
+    """Extract readable lines from Word drawing/VML textboxes (w:txbxContent), skipping AlternateContent Fallbacks."""
+    if root_element is None:
+        return []
+    lines: List[str] = []
+    for node in root_element.iter():
+        if not node.tag.endswith("}txbxContent"):
+            continue
+        # Word wraps both mc:Choice (DrawingML) and mc:Fallback (VML) for the same textbox; skip Fallback.
+        parent = node.getparent()
+        in_fallback = False
+        while parent is not None:
+            if parent.tag.endswith("}Fallback"):
+                in_fallback = True
+                break
+            parent = parent.getparent()
+        if in_fallback:
+            continue
+        for para in node.iter():
+            if not para.tag.endswith("}p"):
+                continue
+            parts: List[str] = []
+            for child in para.iter():
+                if child.tag.endswith("}t") and child.text:
+                    parts.append(child.text)
+                elif child.tag.endswith("}tab"):
+                    parts.append(" ")
+                elif child.tag.endswith("}br") or child.tag.endswith("}cr"):
+                    parts.append("\n")
+            line = re.sub(r"[ \t]+", " ", "".join(parts)).strip()
+            if line:
+                lines.append(line)
+    return lines
+
+
 def _extract_docx_bytes(filename: str, data: bytes) -> str:
+    if DocxDocument is None:
+        raise DocumentExtractionError(
+            "DOCX extraction dependency (python-docx) is not available on the server.",
+            status_code=500,
+        )
     bio = io.BytesIO(data)
     if not zipfile.is_zipfile(bio):
         raise DocumentExtractionError(
@@ -126,20 +234,40 @@ def _extract_docx_bytes(filename: str, data: bytes) -> str:
     try:
         doc = DocxDocument(bio)
         chunks: List[str] = []
-        for para in doc.paragraphs:
-            txt = (para.text or "").strip()
-            if txt:
-                chunks.append(txt)
+        seen_elements = set()
 
-        for table in doc.tables:
-            for row in table.rows:
-                seen_cells = []
-                for cell in row.cells:
-                    cell_txt = re.sub(r"\s+", " ", (cell.text or "").strip())
-                    if cell_txt and (not seen_cells or seen_cells[-1] != cell_txt):
-                        seen_cells.append(cell_txt)
-                if seen_cells:
-                    chunks.append(" | ".join(seen_cells))
+        def _append_unique_lines(lines: List[str]) -> None:
+            for line in lines:
+                if line and line not in chunks:
+                    chunks.append(line)
+
+        # Extract headers first, then body content, then footers, preserving unique containers.
+        header_containers = []
+        footer_containers = []
+        for section in doc.sections:
+            for hf in (section.header, section.first_page_header, section.even_page_header):
+                if hf is not None and not getattr(hf, "is_linked_to_previous", False):
+                    el_id = id(hf._element)
+                    if el_id not in seen_elements:
+                        seen_elements.add(el_id)
+                        header_containers.append(hf)
+            for hf in (section.footer, section.first_page_footer, section.even_page_footer):
+                if hf is not None and not getattr(hf, "is_linked_to_previous", False):
+                    el_id = id(hf._element)
+                    if el_id not in seen_elements:
+                        seen_elements.add(el_id)
+                        footer_containers.append(hf)
+
+        for hdr in header_containers:
+            _append_docx_container_text(hdr, chunks)
+            _append_unique_lines(_extract_docx_textbox_lines(getattr(hdr, "_element", None)))
+
+        _append_docx_container_text(doc, chunks)
+        _append_unique_lines(_extract_docx_textbox_lines(getattr(doc.element, "body", None)))
+
+        for ftr in footer_containers:
+            _append_docx_container_text(ftr, chunks)
+            _append_unique_lines(_extract_docx_textbox_lines(getattr(ftr, "_element", None)))
 
         combined = _normalize_extracted_text("\n".join(chunks))
         if not combined or len(combined) < 3:

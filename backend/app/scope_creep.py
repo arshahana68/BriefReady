@@ -91,6 +91,46 @@ STOP_TOKENS = {
     "functionality", "integration", "support", "capability",
 }
 
+NON_SCOPE_META_CLAUSE_RE = re.compile(
+    r"^(?:"
+    r"clarify|confirm|discuss|review|check|send\s+(?:the\s+)?(?:invoice|contract|link|email|details|files?)|"
+    r"share\s+(?:an?\s+)?update|schedule\s+(?:a\s+)?(?:call|meeting)|"
+    r"(?:add|cc|invite)\s+[a-z]+\s+to\s+(?:the\s+)?(?:call|meeting|email|thread|slack|repo)|"
+    r"look\s+(?:modern|clean|nice|good|professional|great|better)|"
+    r"keep\s+it\s+(?:simple|clean|minimal|user[- ]friendly|fast|affordable)|"
+    r"proceed\s+as\s+(?:planned|discussed)|stay\s+in\s+touch|thanks|thank\s+you"
+    r")\b",
+    flags=re.IGNORECASE,
+)
+
+GENERIC_DESCRIPTOR_ONLY_RE = re.compile(
+    r"^(?:good|nice|great|better|best|modern|clean|simple|user[- ]friendly|intuitive|"
+    r"professional|fast|reliable|scalable|quality|smooth|responsive|details|clarification|update|feedback)$",
+    flags=re.IGNORECASE,
+)
+
+
+def _is_negated_in_context(text: str, start_idx: int, end_idx: Optional[int] = None) -> bool:
+    """Check whether a matched keyword occurs inside an explicit negation/exclusion context."""
+    prefix = text[max(0, start_idx - 45) : start_idx].lower()
+    if re.search(
+        r"\b(?:no|not|don'?t\s+need|do\s+not\s+need|without|skip|exclude|excluding|"
+        r"out\s+of\s+scope|remove|cancel|drop|avoid|no\s+longer\s+need)\b\s*(?:an?\s+|the\s+|any\s+)?$",
+        prefix,
+    ) or re.search(
+        r"\b(?:don'?t\s+need|do\s+not\s+need|out\s+of\s+scope|exclude|not\s+needed)\b",
+        prefix,
+    ):
+        return True
+    if end_idx is not None:
+        suffix = text[end_idx : min(len(text), end_idx + 40)].lower()
+        if re.match(
+            r"^\s*(?:is|are|will\s+be)?\s*(?:not\s+needed|not\s+required|out\s+of\s+scope|excluded|won'?t\s+be\s+needed)\b",
+            suffix,
+        ):
+            return True
+    return False
+
 
 def _tokenize_significant(text: str) -> Set[str]:
     tokens = re.findall(r"[a-z0-9]+", text.lower())
@@ -229,8 +269,9 @@ def sanitize_scope_check_response(
         if sev not in ("Low", "Medium", "High"):
             sev = "Medium"
 
-        # Double-check LLM didn't accidentally flag an existing baseline item as a brand-new addition
         if cat in {"New Feature", "New Platform", "New Integration", "Additional Deliverable"}:
+            if GENERIC_DESCRIPTOR_ONLY_RE.match(ev.strip()) or NON_SCOPE_META_CLAUSE_RE.match(ev.strip()):
+                continue
             if _is_covered_by_baseline(desc, ev, request.original_request, baseline_items):
                 continue
 
@@ -364,6 +405,8 @@ def run_rule_based_scope_check(
     for pattern, label, category, severity in PLATFORM_CATALOG + INTEGRATION_CATALOG:
         m = re.search(pattern, follow_up, flags=re.IGNORECASE)
         if not m:
+            continue
+        if _is_negated_in_context(follow_up, m.start(), m.end()):
             continue
         ev_text = m.group(0).strip()
 
@@ -529,7 +572,13 @@ def run_rule_based_scope_check(
             cand = re.sub(r"^(?:an|a|the|some|support\s+for)\s+", "", part.strip(" .,:;-"), flags=re.IGNORECASE).strip()
             if len(cand) < 4:
                 continue
-            if NO_CHANGE_PATTERNS.match(cand):
+            if (
+                NO_CHANGE_PATTERNS.match(cand)
+                or NON_SCOPE_META_CLAUSE_RE.match(cand)
+                or GENERIC_DESCRIPTOR_ONLY_RE.match(cand)
+            ):
+                continue
+            if _is_negated_in_context(follow_up, match.start(), match.end()):
                 continue
             # Skip pure temporal/budget phrases already handled above
             if re.search(r"^(?:within|by|before)\s+\d|\bbudget\b|\bdeadline\b|\bday|week|month", cand, flags=re.IGNORECASE):
